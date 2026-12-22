@@ -17,7 +17,7 @@ import java.util.UUID;
 @Component
 public class TenantLookup {
 
-    public record LoginRow(UUID userId, UUID tenantId, String role, String passwordHash) {}
+    public record LoginRow(UUID userId, UUID tenantId, String role, String passwordHash, String name) {}
 
     public record ResetTokenRow(UUID userId, UUID tenantId, Instant expiresAt, Instant usedAt) {}
 
@@ -41,9 +41,9 @@ public class TenantLookup {
 
     public Optional<LoginRow> findLogin(String email) {
         List<LoginRow> rows = jdbc.query(
-                "SELECT user_id, tenant_id, role, password_hash FROM find_login(?)",
+                "SELECT user_id, tenant_id, role, password_hash, name FROM find_login(?)",
                 (rs, n) -> new LoginRow(rs.getObject("user_id", UUID.class), rs.getObject("tenant_id", UUID.class),
-                        rs.getString("role"), rs.getString("password_hash")),
+                        rs.getString("role"), rs.getString("password_hash"), rs.getString("name")),
                 email);
         return rows.stream().findFirst();
     }

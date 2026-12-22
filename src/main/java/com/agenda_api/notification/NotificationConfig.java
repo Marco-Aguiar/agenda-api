@@ -1,8 +1,10 @@
 package com.agenda_api.notification;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.mail.javamail.JavaMailSender;
 
 @Configuration(proxyBeanMethods = false)
 class NotificationConfig {
@@ -15,7 +17,8 @@ class NotificationConfig {
     }
 
     @Bean
-    EmailSender emailSender() {
-        return new LoggingEmailSender();
+    EmailSender emailSender(@Autowired(required = false) JavaMailSender mail,
+                            @Value("${agenda.mail.from:noreply@agenda.app}") String from) {
+        return mail != null ? new SmtpEmailSender(mail, from) : new LoggingEmailSender();
     }
 }

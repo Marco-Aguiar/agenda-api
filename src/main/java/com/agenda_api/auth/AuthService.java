@@ -96,7 +96,7 @@ public class AuthService {
                 .orElseThrow(() -> ApiException.unauthorized("E-mail ou senha inválidos"));
         Role role = Role.valueOf(row.role());
         String token = jwt.issue(new AuthPrincipal(row.userId(), row.tenantId(), role), STAFF_TOKEN_TTL);
-        return new AuthResponse(token, row.userId(), row.tenantId(), role, null);
+        return new AuthResponse(token, row.userId(), row.tenantId(), role, row.name());
     }
 
     @Transactional(readOnly = true)

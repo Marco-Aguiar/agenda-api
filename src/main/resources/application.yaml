@@ -54,3 +54,15 @@ agenda:
     api-version: ${WHATSAPP_API_VERSION:v21.0}
     verify-token: ${WHATSAPP_VERIFY_TOKEN:dev-verify-token}
     app-secret: ${WHATSAPP_APP_SECRET:}
+  mail:
+    # Remetente padrão nos e-mails enviados pelo sistema.
+    from: ${MAIL_FROM:noreply@agenda.app}
+# Para habilitar envio real de e-mail, defina as variáveis de ambiente abaixo:
+#   SPRING_MAIL_HOST=smtp.resend.com
+#   SPRING_MAIL_PORT=587
+#   SPRING_MAIL_USERNAME=resend
+#   SPRING_MAIL_PASSWORD=<API key>
+#   SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true
+#   SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true
+#   MAIL_FROM=noreply@seudominio.com
+# Sem SPRING_MAIL_HOST, o sistema continua logando os e-mails (modo de desenvolvimento).
