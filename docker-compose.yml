@@ -41,6 +41,7 @@ services:
       WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-dev-verify-token}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      REDIS_HOST: redis
     ports:
       - "${API_PORT:-8080}:8080"
 
