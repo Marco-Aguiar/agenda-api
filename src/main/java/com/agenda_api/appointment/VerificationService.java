@@ -43,6 +43,21 @@ public class VerificationService {
     }
 
     /**
+     * Invalida todos os códigos não consumidos do agendamento e gera um novo.
+     * Usado pelo resend-code para garantir que o código anterior não funcione mais.
+     */
+    @Transactional
+    public String reissue(String phone, UUID appointmentId) {
+        Instant now = clock.instant();
+        codes.consumeAllByAppointmentId(appointmentId, now);
+        codes.flush();
+        String code = CodeHasher.newCode();
+        codes.save(new VerificationCode(TenantContext.require(), phone, CodeHasher.hash(code, phone),
+                now.plus(CODE_TTL), appointmentId, BOOKING));
+        return code;
+    }
+
+    /**
      * Confere o código. Tentativas erradas ficam registradas mesmo quando a exceção é lançada
      * (noRollbackFor), para limitar força bruta.
      */

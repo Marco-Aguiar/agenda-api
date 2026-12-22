@@ -1,6 +1,12 @@
 spring:
   application:
     name: agenda-api
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cache:
+    type: redis
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/agenda}
     username: ${DB_APP_USER:agenda_app}
@@ -27,9 +33,14 @@ management:
 
 server:
   shutdown: graceful
+  compression:
+    enabled: true
+    mime-types: application/json,application/javascript,text/css,text/plain
+    min-response-size: 1024
 
 agenda:
   # Em produção, defina JWT_SECRET com um valor longo e aleatório (32+ caracteres).
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
   jwt:
     secret: ${JWT_SECRET:dev-only-secret-change-me-in-production-please}
   cors:

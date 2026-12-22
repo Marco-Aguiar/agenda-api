@@ -4,9 +4,15 @@ import com.agenda_api.auth.CurrentUser;
 import com.agenda_api.auth.Role;
 import com.agenda_api.common.error.ApiException;
 import com.agenda_api.common.tenant.TenantContext;
+import com.agenda_api.notification.NotificationChannel;
+import com.agenda_api.notification.ReminderRule;
+import com.agenda_api.notification.ReminderRuleRepository;
 import com.agenda_api.tenant.TenantDtos.BusinessHourDto;
+import com.agenda_api.tenant.TenantDtos.ReminderRuleDto;
 import com.agenda_api.tenant.TenantDtos.TenantResponse;
 import com.agenda_api.tenant.TenantDtos.UpdateTenantRequest;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,10 +26,13 @@ public class TenantService {
 
     private final TenantRepository tenants;
     private final BusinessHourRepository hours;
+    private final ReminderRuleRepository reminderRules;
 
-    public TenantService(TenantRepository tenants, BusinessHourRepository hours) {
+    public TenantService(TenantRepository tenants, BusinessHourRepository hours,
+                         ReminderRuleRepository reminderRules) {
         this.tenants = tenants;
         this.hours = hours;
+        this.reminderRules = reminderRules;
     }
 
     /** Estabelecimento da requisição atual. */
@@ -38,6 +47,7 @@ public class TenantService {
         return TenantResponse.from(current());
     }
 
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     @Transactional
     public TenantResponse update(UpdateTenantRequest r) {
         CurrentUser.requireRole(Role.OWNER);
@@ -69,6 +79,7 @@ public class TenantService {
                 .map(h -> new BusinessHourDto(h.getWeekday(), h.getOpenMin(), h.getCloseMin())).toList();
     }
 
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     @Transactional
     public List<BusinessHourDto> replaceBusinessHours(List<BusinessHourDto> items) {
         CurrentUser.requireRole(Role.OWNER);
@@ -84,6 +95,33 @@ public class TenantService {
         hours.saveAll(items.stream().map(h -> new BusinessHour(tenantId, h.weekday(), h.openMin(), h.closeMin())).toList());
         hours.flush();
         return businessHours();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReminderRuleDto> reminderRules() {
+        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        return reminderRules.findAll().stream()
+                .map(r -> new ReminderRuleDto(r.getMinutesBefore(), r.getChannel()))
+                .sorted(java.util.Comparator.comparingInt(ReminderRuleDto::minutesBefore))
+                .toList();
+    }
+
+    @Transactional
+    public List<ReminderRuleDto> replaceReminderRules(List<ReminderRuleDto> items) {
+        CurrentUser.requireRole(Role.OWNER);
+        for (ReminderRuleDto r : items) {
+            if (r.minutesBefore() <= 0) throw ApiException.badRequest("minutesBefore deve ser maior que zero");
+            if (r.channel() == NotificationChannel.PANEL)
+                throw ApiException.badRequest("Canal PANEL não é válido para lembretes");
+        }
+        reminderRules.deleteAll();
+        reminderRules.flush();
+        var tenantId = TenantContext.require();
+        reminderRules.saveAll(items.stream()
+                .map(r -> new ReminderRule(tenantId, r.minutesBefore(), r.channel()))
+                .toList());
+        reminderRules.flush();
+        return reminderRules();
     }
 
     private static String color(String value) {

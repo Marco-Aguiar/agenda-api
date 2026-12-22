@@ -18,7 +18,7 @@ import java.time.Duration;
  */
 public class CloudWhatsAppClient implements WhatsAppClient {
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private final String token;
     private final String apiVersion;
 
@@ -36,7 +36,7 @@ public class CloudWhatsAppClient implements WhatsAppClient {
                 + "\",\"type\":\"text\",\"text\":{\"body\":\"" + Json.escape(text) + "\"}}";
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("https://graph.facebook.com/" + apiVersion + "/" + phoneNumberId + "/messages"))
-                .timeout(Duration.ofSeconds(15))
+                .timeout(Duration.ofSeconds(5))
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body))

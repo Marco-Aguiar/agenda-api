@@ -3,6 +3,7 @@ package com.agenda_api.tenant;
 import com.agenda_api.auth.CurrentUser;
 import com.agenda_api.auth.Role;
 import com.agenda_api.tenant.TenantDtos.BusinessHourDto;
+import com.agenda_api.tenant.TenantDtos.ReminderRuleDto;
 import com.agenda_api.tenant.TenantDtos.TenantResponse;
 import com.agenda_api.tenant.TenantDtos.UpdateTenantRequest;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,5 +44,15 @@ public class TenantController {
     @PutMapping("/business-hours")
     public List<BusinessHourDto> replaceBusinessHours(@RequestBody List<BusinessHourDto> items) {
         return service.replaceBusinessHours(items);
+    }
+
+    @GetMapping("/reminder-rules")
+    public List<ReminderRuleDto> getReminderRules() {
+        return service.reminderRules();
+    }
+
+    @PutMapping("/reminder-rules")
+    public List<ReminderRuleDto> replaceReminderRules(@RequestBody List<ReminderRuleDto> items) {
+        return service.replaceReminderRules(items);
     }
 }

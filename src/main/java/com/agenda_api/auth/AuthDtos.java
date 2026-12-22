@@ -15,4 +15,8 @@ public final class AuthDtos {
     public record AuthResponse(String token, UUID userId, UUID tenantId, Role role, String name) {}
 
     public record MeResponse(UUID userId, UUID tenantId, Role role, String name, String email, UUID professionalId) {}
+
+    public record ForgotPasswordRequest(String email) {}
+
+    public record ResetPasswordRequest(String token, String newPassword) {}
 }

@@ -4,6 +4,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,8 @@ import java.util.UUID;
 public class TenantLookup {
 
     public record LoginRow(UUID userId, UUID tenantId, String role, String passwordHash) {}
+
+    public record ResetTokenRow(UUID userId, UUID tenantId, Instant expiresAt, Instant usedAt) {}
 
     private final JdbcTemplate jdbc;
 
@@ -42,6 +45,18 @@ public class TenantLookup {
                 (rs, n) -> new LoginRow(rs.getObject("user_id", UUID.class), rs.getObject("tenant_id", UUID.class),
                         rs.getString("role"), rs.getString("password_hash")),
                 email);
+        return rows.stream().findFirst();
+    }
+
+    public Optional<ResetTokenRow> findResetToken(String tokenHash) {
+        List<ResetTokenRow> rows = jdbc.query(
+                "SELECT user_id, tenant_id, expires_at, used_at FROM find_reset_token(?)",
+                (rs, n) -> new ResetTokenRow(
+                        rs.getObject("user_id", UUID.class),
+                        rs.getObject("tenant_id", UUID.class),
+                        rs.getObject("expires_at", Instant.class),
+                        rs.getObject("used_at", Instant.class)),
+                tokenHash);
         return rows.stream().findFirst();
     }
 

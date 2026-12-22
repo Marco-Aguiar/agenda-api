@@ -20,8 +20,8 @@ public final class PublicDtos {
     public record PublicItem(UUID id, String name, ItemKind kind, List<String> parts, int minPriceCents) {}
 
     public record PublicInfo(String name, String slug, String logoUrl, String primaryColor, String secondaryColor,
-                             String address, String phone, String timezone, List<BusinessHourDto> hours,
-                             List<PublicItem> items, List<PublicProfessional> professionals) {}
+                             String address, String phone, String timezone, int minCancelNoticeMin,
+                             List<BusinessHourDto> hours, List<PublicItem> items, List<PublicProfessional> professionals) {}
 
     public record SlotView(UUID professionalId, String professionalName, Instant startAt, String localStart) {}
 

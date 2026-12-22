@@ -100,6 +100,20 @@ public class BookingService {
         return a;
     }
 
+    /** Reenvio de código: invalida o anterior, gera novo e reenvia por WhatsApp. Exige status HOLD. */
+    @Transactional
+    public void resendCode(UUID appointmentId) {
+        Appointment a = appointments.findById(appointmentId)
+                .orElseThrow(() -> ApiException.notFound("Reserva não encontrada"));
+        if (a.getStatus() != AppointmentStatus.HOLD) throw ApiException.conflict("Esta reserva já foi concluída");
+        if (a.getHoldExpiresAt().isBefore(clock.instant())) {
+            throw ApiException.gone("A reserva expirou. Escolha o horário novamente");
+        }
+        Customer customer = customers.require(a.getCustomerId());
+        String code = verification.reissue(customer.getPhone(), appointmentId);
+        notifications.toCustomer(customer.getId(), "VERIFICATION_CODE", appointmentId, MessageTemplates.verificationCode(code));
+    }
+
     /** Link público, área do cliente: envia um código para o celular, se ele já for cliente. Sempre responde igual. */
     @Transactional
     public void requestAccessCode(String phone) {

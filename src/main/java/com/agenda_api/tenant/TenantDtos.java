@@ -1,5 +1,7 @@
 package com.agenda_api.tenant;
 
+import com.agenda_api.notification.NotificationChannel;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -26,4 +28,6 @@ public final class TenantDtos {
 
     /** weekday: 0 = domingo ... 6 = sábado. Horários em minutos desde 00:00. */
     public record BusinessHourDto(int weekday, int openMin, int closeMin) {}
+
+    public record ReminderRuleDto(int minutesBefore, NotificationChannel channel) {}
 }

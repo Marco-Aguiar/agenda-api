@@ -1,8 +1,10 @@
 package com.agenda_api.auth;
 
 import com.agenda_api.auth.AuthDtos.AuthResponse;
+import com.agenda_api.auth.AuthDtos.ForgotPasswordRequest;
 import com.agenda_api.auth.AuthDtos.LoginRequest;
 import com.agenda_api.auth.AuthDtos.MeResponse;
+import com.agenda_api.auth.AuthDtos.ResetPasswordRequest;
 import com.agenda_api.auth.AuthDtos.SignupRequest;
 import com.agenda_api.common.error.ApiException;
 import com.agenda_api.common.tenant.TenantContext;
@@ -53,5 +55,17 @@ public class AuthController {
     @GetMapping("/me")
     public MeResponse me() {
         return service.me();
+    }
+
+    @PostMapping("/forgot-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void forgotPassword(@RequestBody ForgotPasswordRequest request) {
+        service.forgotPassword(request != null ? request.email() : null);
+    }
+
+    @PostMapping("/reset-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@RequestBody ResetPasswordRequest request) {
+        service.resetPassword(request.token(), request.newPassword());
     }
 }

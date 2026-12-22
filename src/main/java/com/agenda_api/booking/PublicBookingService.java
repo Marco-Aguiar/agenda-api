@@ -30,6 +30,7 @@ import com.agenda_api.professional.ServiceOfferRepository;
 import com.agenda_api.scheduling.SlotFinder;
 import com.agenda_api.tenant.Tenant;
 import com.agenda_api.tenant.TenantService;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,6 +77,7 @@ public class PublicBookingService {
         this.jwt = jwt;
     }
 
+    @Cacheable(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     @Transactional(readOnly = true)
     public PublicInfo info() {
         Tenant t = tenants.current();
@@ -96,7 +98,8 @@ public class PublicBookingService {
                         i.parts().stream().map(p -> p.name()).toList(), minPrice.get(i.id()))).toList();
 
         return new PublicInfo(t.getName(), t.getSlug(), t.getLogoUrl(), t.getPrimaryColor(), t.getSecondaryColor(),
-                t.getAddress(), t.getPhone(), t.getTimezone(), tenants.businessHours(), items, pros);
+                t.getAddress(), t.getPhone(), t.getTimezone(), t.getMinCancelNoticeMin(),
+                tenants.businessHours(), items, pros);
     }
 
     @Transactional(readOnly = true)
@@ -129,6 +132,11 @@ public class PublicBookingService {
     public PublicDtos.TokenResponse accessToken(String phone, String code) {
         Customer customer = booking.verifyAccessCode(phone, code);
         return new PublicDtos.TokenResponse(customerToken(customer.getId()));
+    }
+
+    @Transactional
+    public void resendVerificationCode(UUID appointmentId) {
+        booking.resendCode(appointmentId);
     }
 
     @Transactional

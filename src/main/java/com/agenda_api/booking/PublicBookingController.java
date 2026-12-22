@@ -75,6 +75,13 @@ public class PublicBookingController {
         return service.confirm(id, request.code());
     }
 
+    @PostMapping("/appointments/{id}/resend-code")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendCode(@PathVariable String slug, @PathVariable UUID id) {
+        binder.bind(slug);
+        service.resendVerificationCode(id);
+    }
+
     @PostMapping("/me/code")
     public AccessCodeSent requestCode(@PathVariable String slug, @RequestBody AccessCodeRequest request) {
         binder.bind(slug);

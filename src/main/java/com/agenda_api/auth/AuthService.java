@@ -7,16 +7,25 @@ import com.agenda_api.auth.AuthDtos.SignupRequest;
 import com.agenda_api.common.PhoneNumbers;
 import com.agenda_api.common.Slugs;
 import com.agenda_api.common.error.ApiException;
+import com.agenda_api.common.tenant.TenantContext;
 import com.agenda_api.common.tenant.TenantLookup;
+import com.agenda_api.notification.EmailSender;
+import com.agenda_api.notification.MessageTemplates;
 import com.agenda_api.notification.ReminderRule;
 import com.agenda_api.notification.ReminderRuleRepository;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.tenant.Tenant;
 import com.agenda_api.tenant.TenantRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -24,23 +33,34 @@ import java.util.regex.Pattern;
 public class AuthService {
 
     static final Duration STAFF_TOKEN_TTL = Duration.ofHours(12);
+    private static final Duration RESET_TOKEN_TTL = Duration.ofHours(1);
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private final TenantRepository tenants;
     private final UserRepository users;
     private final ReminderRuleRepository reminderRules;
     private final ProfessionalRepository professionals;
+    private final PasswordResetTokenRepository resetTokens;
     private final TenantLookup lookup;
     private final JwtService jwt;
+    private final EmailSender emailSender;
+    private final Clock clock;
+
+    @Value("${agenda.frontend-url:http://localhost:5173}")
+    private String frontendUrl;
 
     public AuthService(TenantRepository tenants, UserRepository users, ReminderRuleRepository reminderRules,
-                       ProfessionalRepository professionals, TenantLookup lookup, JwtService jwt) {
+                       ProfessionalRepository professionals, PasswordResetTokenRepository resetTokens,
+                       TenantLookup lookup, JwtService jwt, EmailSender emailSender, Clock clock) {
         this.tenants = tenants;
         this.users = users;
         this.reminderRules = reminderRules;
         this.professionals = professionals;
+        this.resetTokens = resetTokens;
         this.lookup = lookup;
         this.jwt = jwt;
+        this.emailSender = emailSender;
+        this.clock = clock;
     }
 
     /** O chamador já definiu o TenantContext com tenantId antes de abrir a transação. */
@@ -60,8 +80,8 @@ public class AuthService {
         tenants.save(new Tenant(tenantId, slug, businessName));
         UserAccount owner = users.save(new UserAccount(tenantId, Role.OWNER, ownerName, email, phone,
                 PasswordHasher.hash(r.password())));
-        reminderRules.save(new ReminderRule(tenantId, 24 * 60));
-        reminderRules.save(new ReminderRule(tenantId, 2 * 60));
+        reminderRules.save(new ReminderRule(tenantId, 24 * 60, com.agenda_api.notification.NotificationChannel.WHATSAPP));
+        reminderRules.save(new ReminderRule(tenantId, 2 * 60, com.agenda_api.notification.NotificationChannel.WHATSAPP));
         users.flush();
 
         String token = jwt.issue(new AuthPrincipal(owner.getId(), tenantId, Role.OWNER), STAFF_TOKEN_TTL);
@@ -85,6 +105,57 @@ public class AuthService {
         UserAccount user = users.findById(p.subjectId()).orElseThrow(() -> ApiException.unauthorized("Usuário não encontrado"));
         UUID professionalId = professionals.findByUserId(user.getId()).map(pr -> pr.getId()).orElse(null);
         return new MeResponse(user.getId(), user.getTenantId(), user.getRole(), user.getName(), user.getEmail(), professionalId);
+    }
+
+    /**
+     * Gera token de redefinição de senha e envia por e-mail.
+     * Sempre retorna 204 — não revela se o e-mail existe.
+     */
+    public void forgotPassword(String email) {
+        if (email == null || email.isBlank()) return;
+        lookup.findLogin(email.trim().toLowerCase()).ifPresent(row -> {
+            TenantContext.set(row.tenantId());
+            String rawToken = UUID.randomUUID().toString();
+            resetTokens.save(new PasswordResetToken(row.tenantId(), row.userId(),
+                    hashToken(rawToken), clock.instant().plus(RESET_TOKEN_TTL)));
+            String link = frontendUrl + "/painel/resetar-senha?token=" + rawToken;
+            emailSender.send(email.trim(), MessageTemplates.passwordResetSubject(),
+                    MessageTemplates.passwordResetEmail(link));
+        });
+    }
+
+    /**
+     * Valida o token e atualiza a senha.
+     * TenantContext é definido aqui (após lookup SECURITY DEFINER) antes de qualquer operação JPA.
+     */
+    public void resetPassword(String rawToken, String newPassword) {
+        if (rawToken == null || rawToken.isBlank()) throw ApiException.badRequest("Token inválido ou expirado");
+        if (newPassword == null || newPassword.length() < 8)
+            throw ApiException.badRequest("A senha precisa ter pelo menos 8 caracteres");
+        String hash = hashToken(rawToken.trim());
+        TenantLookup.ResetTokenRow row = lookup.findResetToken(hash)
+                .orElseThrow(() -> ApiException.badRequest("Token inválido ou expirado"));
+        if (row.usedAt() != null || row.expiresAt().isBefore(clock.instant()))
+            throw ApiException.badRequest("Token inválido ou expirado");
+        TenantContext.set(row.tenantId());
+        UserAccount user = users.findById(row.userId())
+                .orElseThrow(() -> ApiException.badRequest("Token inválido ou expirado"));
+        user.setPasswordHash(PasswordHasher.hash(newPassword));
+        users.save(user);
+        resetTokens.findByTokenHash(hash).ifPresent(t -> {
+            t.markUsed(clock.instant());
+            resetTokens.save(t);
+        });
+    }
+
+    static String hashToken(String rawToken) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(rawToken.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static String required(String value, String label) {

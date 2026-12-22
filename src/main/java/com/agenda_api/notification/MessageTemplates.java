@@ -48,6 +48,15 @@ public final class MessageTemplates {
         return "Remarcação: " + customer + " mudou " + service + " de " + from + " para " + to + ".";
     }
 
+    public static String passwordResetSubject() {
+        return "Redefinição de senha";
+    }
+
+    public static String passwordResetEmail(String link) {
+        return "Você solicitou a redefinição de senha. Use o link abaixo (válido por 1 hora):\n\n" + link
+                + "\n\nSe não foi você, ignore este e-mail.";
+    }
+
     public static String cancelledByStaff(String business, String service, String when, List<String> suggestions) {
         StringBuilder sb = new StringBuilder("Seu agendamento de " + service + " em " + when + " na " + business
                 + " precisou ser cancelado.");

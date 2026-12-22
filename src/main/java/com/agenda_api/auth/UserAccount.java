@@ -65,4 +65,5 @@ public class UserAccount {
 
     public void setActive(boolean active) { this.active = active; }
     public void setName(String name) { this.name = name; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 }

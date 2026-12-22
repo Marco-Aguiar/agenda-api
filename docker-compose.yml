@@ -16,11 +16,18 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+
   api:
     build: .
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
     environment:
       DB_URL: jdbc:postgresql://db:5432/agenda
       DB_OWNER_USER: ${DB_OWNER_USER:-agenda_owner}
