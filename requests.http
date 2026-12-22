@@ -1,0 +1,251 @@
+### Roteiro de testes da API para o IntelliJ (HTTP Client). Rode as requisições de cima para baixo.
+### As variáveis (token, ids) são guardadas automaticamente a partir das respostas.
+### Antes de começar: banco no ar (docker compose up -d db) e aplicação rodando.
+### ATENÇÃO: ajuste @at para uma segunda a sexta-feira, entre 1 hora e 30 dias a partir de hoje.
+
+@host = http://localhost:8080
+@slug = barbearia-teste
+@at = 2026-12-28T10:00
+
+### 1. Cadastro do estabelecimento (cria o dono e devolve o token)
+POST {{host}}/api/auth/signup
+Content-Type: application/json
+
+{
+  "businessName": "Barbearia Teste",
+  "ownerName": "Marco Dono",
+  "email": "dono@teste.com",
+  "phone": "(15) 99999-0001",
+  "password": "senha-forte-123"
+}
+
+> {%
+  client.global.set("ownerToken", response.body.token);
+  client.global.set("tenantId", response.body.tenantId);
+%}
+
+### 2. Login do dono (se já tiver cadastrado antes)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "dono@teste.com", "password": "senha-forte-123" }
+
+> {% client.global.set("ownerToken", response.body.token); %}
+
+### 3. Dados do estabelecimento: endereço, telefone e número do WhatsApp (usado pelo bot)
+PUT {{host}}/api/tenant
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{
+  "address": "Rua das Flores, 100 - Sorocaba",
+  "phone": "(15) 3333-4444",
+  "primaryColor": "#1F2937",
+  "secondaryColor": "#F59E0B",
+  "whatsappPhoneId": "dev-phone",
+  "minCancelNoticeMin": 120,
+  "autoCompleteHours": 12
+}
+
+### 4. Horário de funcionamento (vitrine): segunda a sexta, 09:00 às 18:00
+PUT {{host}}/api/tenant/business-hours
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+[
+  { "weekday": 1, "openMin": 540, "closeMin": 1080 },
+  { "weekday": 2, "openMin": 540, "closeMin": 1080 },
+  { "weekday": 3, "openMin": 540, "closeMin": 1080 },
+  { "weekday": 4, "openMin": 540, "closeMin": 1080 },
+  { "weekday": 5, "openMin": 540, "closeMin": 1080 }
+]
+
+### 5. Catálogo: serviço "Corte"
+POST {{host}}/api/catalog/services
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{ "name": "Corte" }
+
+> {% client.global.set("corteId", response.body.id); %}
+
+### 6. Catálogo: serviço "Barba"
+POST {{host}}/api/catalog/services
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{ "name": "Barba" }
+
+> {% client.global.set("barbaId", response.body.id); %}
+
+### 7. Catálogo: combo "Corte + Barba"
+POST {{host}}/api/catalog/combos
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{ "name": "Corte + Barba", "serviceIds": ["{{corteId}}", "{{barbaId}}"] }
+
+> {% client.global.set("comboId", response.body.id); %}
+
+### 8. Profissional (o dono cria o acesso dele)
+POST {{host}}/api/professionals
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{
+  "displayName": "João Barbeiro",
+  "email": "joao@teste.com",
+  "phone": "(15) 99999-0002",
+  "password": "senha-forte-456"
+}
+
+> {% client.global.set("professionalId", response.body.id); %}
+
+### 9. Login do profissional
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "joao@teste.com", "password": "senha-forte-456" }
+
+> {% client.global.set("proToken", response.body.token); %}
+
+### 10. O profissional define a própria grade (30 min) e o intervalo entre clientes (5 min)
+PUT {{host}}/api/professionals/{{professionalId}}
+Authorization: Bearer {{proToken}}
+Content-Type: application/json
+
+{ "slotStepMin": 30, "bufferMin": 5 }
+
+### 11. O profissional define a janela de trabalho: segunda a sexta, 09:00 às 18:00
+PUT {{host}}/api/professionals/{{professionalId}}/work-windows
+Authorization: Bearer {{proToken}}
+Content-Type: application/json
+
+[
+  { "weekday": 1, "startMin": 540, "endMin": 1080 },
+  { "weekday": 2, "startMin": 540, "endMin": 1080 },
+  { "weekday": 3, "startMin": 540, "endMin": 1080 },
+  { "weekday": 4, "startMin": 540, "endMin": 1080 },
+  { "weekday": 5, "startMin": 540, "endMin": 1080 }
+]
+
+### 12. O profissional define duração e preço dos serviços e do combo dele
+PUT {{host}}/api/professionals/{{professionalId}}/services
+Authorization: Bearer {{proToken}}
+Content-Type: application/json
+
+[
+  { "serviceId": "{{corteId}}", "durationMin": 30, "priceCents": 4000, "active": true },
+  { "serviceId": "{{barbaId}}", "durationMin": 20, "priceCents": 3000, "active": true },
+  { "serviceId": "{{comboId}}", "durationMin": 50, "priceCents": 6500, "active": true }
+]
+
+### 13. Folga de um dia (use uma data sem agendamentos). Feriados nacionais já vêm como folga por padrão
+POST {{host}}/api/professionals/{{professionalId}}/exceptions
+Authorization: Bearer {{proToken}}
+Content-Type: application/json
+
+{ "day": "2026-12-30", "kind": "OFF" }
+
+### 14. PÚBLICO: vitrine do estabelecimento (serviços, profissionais, preços, horários)
+GET {{host}}/api/public/{{slug}}
+
+### 15. PÚBLICO: o horário está livre? (sem professionalId = qualquer disponível)
+GET {{host}}/api/public/{{slug}}/availability?itemId={{corteId}}&at={{at}}
+
+### 16. PÚBLICO: reserva o horário por 10 minutos e envia o código (veja o código no LOG da aplicação)
+POST {{host}}/api/public/{{slug}}/appointments
+Content-Type: application/json
+
+{
+  "itemId": "{{corteId}}",
+  "at": "{{at}}",
+  "name": "Maria Cliente",
+  "email": "maria@teste.com",
+  "phone": "(15) 99999-0003"
+}
+
+> {% client.global.set("appointmentId", response.body.appointmentId); %}
+
+### 17. PÚBLICO: confirma com o código de 6 dígitos que apareceu no log ("[WhatsApp simulado]")
+POST {{host}}/api/public/{{slug}}/appointments/{{appointmentId}}/confirm
+Content-Type: application/json
+
+{ "code": "TROQUE-PELO-CODIGO-DO-LOG" }
+
+> {% client.global.set("customerToken", response.body.token); %}
+
+### 18. CLIENTE: meus agendamentos
+GET {{host}}/api/public/{{slug}}/me/appointments
+Authorization: Bearer {{customerToken}}
+
+### 19. CLIENTE: remarcar para outro horário
+POST {{host}}/api/public/{{slug}}/me/appointments/{{appointmentId}}/reschedule
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{ "at": "2026-12-28T11:00" }
+
+### 20. CLIENTE: cancelar (fora da antecedência mínima conta como falta)
+POST {{host}}/api/public/{{slug}}/me/appointments/{{appointmentId}}/cancel
+Authorization: Bearer {{customerToken}}
+
+### 21. PAINEL: agenda do profissional (datas no fuso do estabelecimento)
+GET {{host}}/api/appointments?from=2026-12-28&to=2027-01-03
+Authorization: Bearer {{proToken}}
+
+### 22. PAINEL: marcar atendimento como concluído (só depois do início) / falta / cancelar
+POST {{host}}/api/appointments/{{appointmentId}}/complete
+Authorization: Bearer {{proToken}}
+
+###
+POST {{host}}/api/appointments/{{appointmentId}}/no-show
+Authorization: Bearer {{proToken}}
+
+###
+POST {{host}}/api/appointments/{{appointmentId}}/cancel
+Authorization: Bearer {{proToken}}
+
+### 23. PAINEL: clientes (o profissional vê só os dele) com nível de faltas
+GET {{host}}/api/customers?search=maria
+Authorization: Bearer {{proToken}}
+
+> {% client.global.set("customerId", response.body[0].id); %}
+
+### 24. PAINEL: bloquear e desbloquear cliente (o cliente é avisado por WhatsApp)
+POST {{host}}/api/customers/{{customerId}}/block
+Authorization: Bearer {{proToken}}
+
+###
+POST {{host}}/api/customers/{{customerId}}/unblock
+Authorization: Bearer {{proToken}}
+
+### 25. PAINEL: sino de notificações
+GET {{host}}/api/notifications
+Authorization: Bearer {{ownerToken}}
+
+### 26. BOT: simula uma mensagem de WhatsApp chegando (precisa do whatsappPhoneId = dev-phone, passo 3)
+### As respostas do bot aparecem no LOG da aplicação ("[WhatsApp simulado]").
+POST {{host}}/api/bot/whatsapp
+Content-Type: application/json
+
+{
+  "object": "whatsapp_business_account",
+  "entry": [{ "changes": [{ "value": {
+    "metadata": { "phone_number_id": "dev-phone" },
+    "contacts": [{ "profile": { "name": "Cliente do Zap" }, "wa_id": "5515999990009" }],
+    "messages": [{ "from": "5515999990009", "type": "text", "text": { "body": "menu" } }]
+  } }] }]
+}
+
+### 27. BOT: escolher "1 - Agendar" (depois: número do serviço, número do profissional, "amanhã 10:00", número da opção)
+POST {{host}}/api/bot/whatsapp
+Content-Type: application/json
+
+{
+  "entry": [{ "changes": [{ "value": {
+    "metadata": { "phone_number_id": "dev-phone" },
+    "contacts": [{ "profile": { "name": "Cliente do Zap" } }],
+    "messages": [{ "from": "5515999990009", "type": "text", "text": { "body": "1" } }]
+  } }] }]
+}

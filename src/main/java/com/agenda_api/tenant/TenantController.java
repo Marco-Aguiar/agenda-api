@@ -1,0 +1,47 @@
+package com.agenda_api.tenant;
+
+import com.agenda_api.auth.CurrentUser;
+import com.agenda_api.auth.Role;
+import com.agenda_api.tenant.TenantDtos.BusinessHourDto;
+import com.agenda_api.tenant.TenantDtos.TenantResponse;
+import com.agenda_api.tenant.TenantDtos.UpdateTenantRequest;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/tenant")
+public class TenantController {
+
+    private final TenantService service;
+
+    public TenantController(TenantService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public TenantResponse get() {
+        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        return service.get();
+    }
+
+    @PutMapping
+    public TenantResponse update(@RequestBody UpdateTenantRequest request) {
+        return service.update(request);
+    }
+
+    @GetMapping("/business-hours")
+    public List<BusinessHourDto> businessHours() {
+        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        return service.businessHours();
+    }
+
+    @PutMapping("/business-hours")
+    public List<BusinessHourDto> replaceBusinessHours(@RequestBody List<BusinessHourDto> items) {
+        return service.replaceBusinessHours(items);
+    }
+}

@@ -1,0 +1,29 @@
+package com.agenda_api.tenant;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public final class TenantDtos {
+
+    private TenantDtos() {}
+
+    public record TenantResponse(UUID id, String slug, String name, String timezone, String logoUrl,
+                                 String primaryColor, String secondaryColor, String address, String phone,
+                                 String whatsappPhoneId, int minCancelNoticeMin, int autoCompleteHours,
+                                 Instant trialEndsAt) {
+
+        static TenantResponse from(Tenant t) {
+            return new TenantResponse(t.getId(), t.getSlug(), t.getName(), t.getTimezone(), t.getLogoUrl(),
+                    t.getPrimaryColor(), t.getSecondaryColor(), t.getAddress(), t.getPhone(),
+                    t.getWhatsappPhoneId(), t.getMinCancelNoticeMin(), t.getAutoCompleteHours(), t.getTrialEndsAt());
+        }
+    }
+
+    /** Campos nulos não são alterados. Para limpar um texto, envie "". */
+    public record UpdateTenantRequest(String name, String logoUrl, String primaryColor, String secondaryColor,
+                                      String address, String phone, String whatsappPhoneId,
+                                      Integer minCancelNoticeMin, Integer autoCompleteHours) {}
+
+    /** weekday: 0 = domingo ... 6 = sábado. Horários em minutos desde 00:00. */
+    public record BusinessHourDto(int weekday, int openMin, int closeMin) {}
+}

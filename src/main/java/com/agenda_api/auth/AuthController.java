@@ -1,0 +1,57 @@
+package com.agenda_api.auth;
+
+import com.agenda_api.auth.AuthDtos.AuthResponse;
+import com.agenda_api.auth.AuthDtos.LoginRequest;
+import com.agenda_api.auth.AuthDtos.MeResponse;
+import com.agenda_api.auth.AuthDtos.SignupRequest;
+import com.agenda_api.common.error.ApiException;
+import com.agenda_api.common.tenant.TenantContext;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AuthService service;
+
+    public AuthController(AuthService service) {
+        this.service = service;
+    }
+
+    /** Cadastro self-service: cria o estabelecimento e o usuário dono, e já devolve o token. */
+    @PostMapping("/signup")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AuthResponse signup(@RequestBody SignupRequest request) {
+        UUID tenantId = UUID.randomUUID();
+        TenantContext.set(tenantId); // precisa estar definido antes da transação abrir
+        try {
+            return service.signup(tenantId, request);
+        } catch (DataIntegrityViolationException e) {
+            String detail = String.valueOf(e.getMostSpecificCause().getMessage());
+            if (detail.contains("users_email_key")) throw ApiException.conflict("Este e-mail já está cadastrado");
+            if (detail.contains("tenants_slug_key")) {
+                throw ApiException.conflict("Este endereço já está em uso. Informe outro em 'slug'");
+            }
+            throw e;
+        }
+    }
+
+    @PostMapping("/login")
+    public AuthResponse login(@RequestBody LoginRequest request) {
+        return service.login(request);
+    }
+
+    @GetMapping("/me")
+    public MeResponse me() {
+        return service.me();
+    }
+}

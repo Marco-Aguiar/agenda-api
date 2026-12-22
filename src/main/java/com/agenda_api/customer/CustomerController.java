@@ -1,0 +1,44 @@
+package com.agenda_api.customer;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/customers")
+public class CustomerController {
+
+    private final CustomerService service;
+
+    public CustomerController(CustomerService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public List<CustomerResponse> list(@RequestParam(defaultValue = "") String search,
+                                       @RequestParam(defaultValue = "0") int page,
+                                       @RequestParam(defaultValue = "20") int size) {
+        return service.search(search, page, size);
+    }
+
+    @GetMapping("/{id}")
+    public CustomerResponse get(@PathVariable UUID id) {
+        return service.get(id);
+    }
+
+    @PostMapping("/{id}/block")
+    public CustomerResponse block(@PathVariable UUID id) {
+        return service.block(id);
+    }
+
+    @PostMapping("/{id}/unblock")
+    public CustomerResponse unblock(@PathVariable UUID id) {
+        return service.unblock(id);
+    }
+}

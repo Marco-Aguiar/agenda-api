@@ -1,0 +1,173 @@
+package com.agenda_api.appointment;
+
+import com.agenda_api.catalog.CatalogItem;
+import com.agenda_api.catalog.CatalogService;
+import com.agenda_api.common.PhoneNumbers;
+import com.agenda_api.common.error.ApiException;
+import com.agenda_api.common.tenant.TenantContext;
+import com.agenda_api.customer.Customer;
+import com.agenda_api.customer.CustomerService;
+import com.agenda_api.notification.MessageTemplates;
+import com.agenda_api.notification.NotificationService;
+import com.agenda_api.professional.Professional;
+import com.agenda_api.professional.ProfessionalRepository;
+import com.agenda_api.professional.ServiceOffer;
+import com.agenda_api.scheduling.SlotFinder;
+import com.agenda_api.tenant.Tenant;
+import com.agenda_api.tenant.TenantService;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/** Criação de agendamentos: reserva temporária com verificação (link público) e confirmação direta (bot). */
+@Service
+public class BookingService {
+
+    public static final Duration HOLD_TTL = Duration.ofMinutes(10);
+    public static final int MAX_ACTIVE_APPOINTMENTS = 2;
+    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+
+    public record HoldResult(UUID appointmentId, UUID professionalId, Instant startAt, Instant holdExpiresAt) {}
+
+    private final AppointmentRepository appointments;
+    private final AvailabilityService availability;
+    private final CatalogService catalog;
+    private final CustomerService customers;
+    private final ProfessionalRepository professionals;
+    private final VerificationService verification;
+    private final NotificationService notifications;
+    private final TenantService tenants;
+    private final Clock clock;
+
+    public BookingService(AppointmentRepository appointments, AvailabilityService availability, CatalogService catalog,
+                          CustomerService customers, ProfessionalRepository professionals,
+                          VerificationService verification, NotificationService notifications, TenantService tenants,
+                          Clock clock) {
+        this.appointments = appointments;
+        this.availability = availability;
+        this.catalog = catalog;
+        this.customers = customers;
+        this.professionals = professionals;
+        this.verification = verification;
+        this.notifications = notifications;
+        this.tenants = tenants;
+        this.clock = clock;
+    }
+
+    /** Passo 1 do link público: reserva o horário por 10 minutos e envia o código por WhatsApp. */
+    @Transactional
+    public HoldResult hold(UUID itemId, UUID preferredProfessionalId, Instant start, String name, String email,
+                           String phone) {
+        if (name == null || name.isBlank()) throw ApiException.badRequest("Nome é obrigatório");
+        if (email == null || !EMAIL.matcher(email.trim()).matches()) throw ApiException.badRequest("E-mail inválido");
+        String normalizedPhone = PhoneNumbers.normalize(phone);
+
+        Customer customer = customers.findOrCreate(name, email, normalizedPhone);
+        Appointment held = place(customer, itemId, preferredProfessionalId, start, AppointmentSource.LINK, true, null);
+
+        String code = verification.issue(normalizedPhone, held.getId(), VerificationService.BOOKING);
+        notifications.toCustomer(customer.getId(), "VERIFICATION_CODE", held.getId(), MessageTemplates.verificationCode(code));
+        return new HoldResult(held.getId(), held.getProfessionalId(), held.getStartAt(), held.getHoldExpiresAt());
+    }
+
+    /**
+     * Passo 2: confere o código e confirma. Falhas de código ficam registradas (noRollbackFor); por isso a
+     * validação vem antes de qualquer alteração.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public Appointment confirm(UUID appointmentId, String code) {
+        Instant now = clock.instant();
+        Appointment a = appointments.findById(appointmentId)
+                .orElseThrow(() -> ApiException.notFound("Reserva não encontrada"));
+        if (a.getStatus() != AppointmentStatus.HOLD) throw ApiException.conflict("Esta reserva já foi concluída");
+        if (a.getHoldExpiresAt().isBefore(now)) {
+            throw ApiException.gone("A reserva expirou. Escolha o horário novamente");
+        }
+        Customer customer = customers.require(a.getCustomerId());
+        verification.verify(customer.getPhone(), appointmentId, VerificationService.BOOKING, code);
+
+        a.confirm(now);
+        customer.markPhoneVerified(now);
+        appointments.saveAndFlush(a);
+        notifyStaffOfNewBooking(a, customer);
+        return a;
+    }
+
+    /** Link público, área do cliente: envia um código para o celular, se ele já for cliente. Sempre responde igual. */
+    @Transactional
+    public void requestAccessCode(String phone) {
+        String normalized = PhoneNumbers.normalize(phone);
+        Customer customer = customers.findByPhone(normalized);
+        if (customer == null) return; // não revela se o número existe
+        String code = verification.issue(normalized, null, VerificationService.ACCESS);
+        notifications.toCustomer(customer.getId(), "VERIFICATION_CODE", null, MessageTemplates.verificationCode(code));
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public Customer verifyAccessCode(String phone, String code) {
+        String normalized = PhoneNumbers.normalize(phone);
+        Customer customer = customers.findByPhone(normalized);
+        if (customer == null) throw ApiException.badRequest("Código inválido ou expirado");
+        verification.verify(normalized, null, VerificationService.ACCESS, code);
+        return customer;
+    }
+
+    /** Bot de WhatsApp e remarcação: o celular já é conhecido, então o agendamento nasce confirmado. */
+    @Transactional
+    public Appointment placeConfirmed(Customer customer, UUID itemId, UUID preferredProfessionalId, Instant start,
+                                      AppointmentSource source, UUID rescheduledFrom) {
+        Appointment a = place(customer, itemId, preferredProfessionalId, start, source, false, rescheduledFrom);
+        if (rescheduledFrom == null) notifyStaffOfNewBooking(a, customer);
+        return a;
+    }
+
+    private Appointment place(Customer customer, UUID itemId, UUID preferredProfessionalId, Instant start,
+                              AppointmentSource source, boolean hold, UUID rescheduledFrom) {
+        Instant now = clock.instant();
+        if (customers.isBlocked(customer.getId())) {
+            throw ApiException.forbidden("Você está bloqueado neste estabelecimento. Procure o atendimento presencial");
+        }
+        if (appointments.countActiveByCustomer(customer.getId(), now) >= MAX_ACTIVE_APPOINTMENTS) {
+            throw ApiException.conflict("Você já tem " + MAX_ACTIVE_APPOINTMENTS + " agendamentos ativos");
+        }
+        appointments.deleteExpiredHolds(now); // libera horários de reservas vencidas
+        appointments.flush();
+
+        CatalogItem item = catalog.requireActive(itemId);
+        SlotFinder.Result result = availability.search(item.getId(), preferredProfessionalId, start);
+        if (!result.available()) throw ApiException.conflict("Horário indisponível");
+
+        UUID professionalId = result.exact().professionalId();
+        ServiceOffer offer = availability.offerFor(professionalId, itemId)
+                .orElseThrow(() -> ApiException.conflict("Serviço indisponível para este profissional"));
+        Professional professional = professionals.findById(professionalId)
+                .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
+
+        Instant end = start.plus(Duration.ofMinutes(offer.getDurationMin() + professional.getBufferMin()));
+        Appointment a = new Appointment(TenantContext.require(), customer.getId(), professionalId, itemId, start, end,
+                hold ? AppointmentStatus.HOLD : AppointmentStatus.CONFIRMED, source, offer.getDurationMin(),
+                offer.getPriceCents());
+        if (hold) a.setHoldExpiresAt(now.plus(HOLD_TTL));
+        a.setRescheduledFrom(rescheduledFrom);
+        try {
+            return appointments.saveAndFlush(a);
+        } catch (DataIntegrityViolationException e) {
+            throw ApiException.conflict("Esse horário acabou de ser ocupado. Escolha outro");
+        }
+    }
+
+    private void notifyStaffOfNewBooking(Appointment a, Customer customer) {
+        Tenant tenant = tenants.current();
+        String serviceName = catalog.require(a.getServiceId()).getName();
+        String when = MessageTemplates.when(a.getStartAt(), ZoneId.of(tenant.getTimezone()));
+        notifications.toStaff(a.getProfessionalId(), a.getId(), "BOOKING_CREATED",
+                MessageTemplates.staffNewBooking(customer.getName(), serviceName, when));
+    }
+}
