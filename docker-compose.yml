@@ -37,7 +37,7 @@ services:
       # Senha do usuário da aplicação para o Flyway (usada no script que cria o usuário)
       SPRING_FLYWAY_PLACEHOLDERS_APPPASSWORD: ${DB_APP_PASSWORD:-agenda_app}
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-in-production-please}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      AGENDA_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
       WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-dev-verify-token}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
