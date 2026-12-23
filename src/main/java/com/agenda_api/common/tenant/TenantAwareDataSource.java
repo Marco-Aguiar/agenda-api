@@ -32,7 +32,7 @@ public class TenantAwareDataSource extends DelegatingDataSource {
 
     private static Connection bind(Connection connection) throws SQLException {
         String tenant = TenantContext.get().map(UUID::toString).orElse("");
-        try (PreparedStatement ps = connection.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
+        try (PreparedStatement ps = connection.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
             ps.setString(1, tenant);
             ps.execute();
         } catch (SQLException e) {
