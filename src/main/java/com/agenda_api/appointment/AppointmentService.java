@@ -138,9 +138,12 @@ public class AppointmentService {
 
         ZoneId zone = ZoneId.of(tenant.getTimezone());
         Customer customer = customers.require(customerId);
+        String serviceName = catalog.require(a.getServiceId()).getName();
+        String when = MessageTemplates.when(a.getStartAt(), zone);
         notifications.toStaff(a.getProfessionalId(), a.getId(), "BOOKING_CANCELLED_BY_CUSTOMER",
-                MessageTemplates.staffCancelledByCustomer(customer.getName(), catalog.require(a.getServiceId()).getName(),
-                        MessageTemplates.when(a.getStartAt(), zone), late));
+                MessageTemplates.staffCancelledByCustomer(customer.getName(), serviceName, when, late));
+        notifications.toCustomer(customerId, "BOOKING_CANCELLED_BY_CUSTOMER", a.getId(),
+                MessageTemplates.customerCancelledOwn(serviceName, when));
         return new CancelResult(late);
     }
 
@@ -169,9 +172,13 @@ public class AppointmentService {
                 old.getSource(), old.getId());
 
         ZoneId zone = ZoneId.of(tenant.getTimezone());
+        String serviceName = catalog.require(old.getServiceId()).getName();
+        String fromWhen = MessageTemplates.when(old.getStartAt(), zone);
+        String toWhen = MessageTemplates.when(created.getStartAt(), zone);
         notifications.toStaff(created.getProfessionalId(), created.getId(), "BOOKING_RESCHEDULED",
-                MessageTemplates.staffRescheduledByCustomer(customer.getName(), catalog.require(old.getServiceId()).getName(),
-                        MessageTemplates.when(old.getStartAt(), zone), MessageTemplates.when(created.getStartAt(), zone)));
+                MessageTemplates.staffRescheduledByCustomer(customer.getName(), serviceName, fromWhen, toWhen));
+        notifications.toCustomer(customerId, "BOOKING_RESCHEDULED", created.getId(),
+                MessageTemplates.customerRescheduled(serviceName, fromWhen, toWhen));
         return views.customer(List.of(created)).get(0);
     }
 

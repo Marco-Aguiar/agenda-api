@@ -194,5 +194,9 @@ public class BookingService {
         String when = MessageTemplates.when(a.getStartAt(), ZoneId.of(tenant.getTimezone()));
         notifications.toStaff(a.getProfessionalId(), a.getId(), "BOOKING_CREATED",
                 MessageTemplates.staffNewBooking(customer.getName(), serviceName, when));
+        String professionalName = professionals.findById(a.getProfessionalId())
+                .map(Professional::getDisplayName).orElse("profissional");
+        notifications.toCustomer(customer.getId(), "BOOKING_CONFIRMED", a.getId(),
+                MessageTemplates.bookingConfirmed(tenant.getName(), serviceName, professionalName, when));
     }
 }

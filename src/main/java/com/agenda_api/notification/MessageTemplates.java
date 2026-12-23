@@ -57,6 +57,18 @@ public final class MessageTemplates {
                 + "\n\nSe não foi você, ignore este e-mail.";
     }
 
+    public static String bookingConfirmed(String business, String service, String professional, String when) {
+        return "Agendamento confirmado! " + service + " com " + professional + " em " + when + " na " + business + ".";
+    }
+
+    public static String customerCancelledOwn(String service, String when) {
+        return "Seu agendamento de " + service + " em " + when + " foi cancelado com sucesso.";
+    }
+
+    public static String customerRescheduled(String service, String from, String to) {
+        return "Remarcação confirmada! " + service + " foi alterado de " + from + " para " + to + ".";
+    }
+
     public static String cancelledByStaff(String business, String service, String when, List<String> suggestions) {
         StringBuilder sb = new StringBuilder("Seu agendamento de " + service + " em " + when + " na " + business
                 + " precisou ser cancelado.");
