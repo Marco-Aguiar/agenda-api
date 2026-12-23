@@ -77,6 +77,17 @@ public class BookingService {
         return new HoldResult(held.getId(), held.getProfessionalId(), held.getStartAt(), held.getHoldExpiresAt());
     }
 
+    /** Cliente autenticado com telefone já verificado: confirma o agendamento sem enviar código. */
+    @Transactional
+    public Appointment holdAndConfirm(UUID customerId, UUID itemId, UUID preferredProfessionalId, Instant start) {
+        Customer customer = customers.require(customerId);
+        Appointment a = place(customer, itemId, preferredProfessionalId, start, AppointmentSource.LINK, false, null);
+        a.confirm(clock.instant());
+        appointments.saveAndFlush(a);
+        notifyStaffOfNewBooking(a, customer);
+        return a;
+    }
+
     /**
      * Passo 2: confere o código e confirma. Falhas de código ficam registradas (noRollbackFor); por isso a
      * validação vem antes de qualquer alteração.

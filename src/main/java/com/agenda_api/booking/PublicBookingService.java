@@ -114,11 +114,19 @@ public class PublicBookingService {
     }
 
     @Transactional
-    public PublicDtos.HoldResponse hold(HoldRequest r) {
+    public PublicDtos.HoldResponse hold(HoldRequest r, UUID authenticatedCustomerId) {
         if (r.itemId() == null) throw ApiException.badRequest("Escolha um serviço");
         Tenant t = tenants.current();
-        HoldResult h = booking.hold(r.itemId(), r.professionalId(), parseLocal(r.at(), t), r.name(), r.email(), r.phone());
-        return new PublicDtos.HoldResponse(h.appointmentId(), h.professionalId(), h.startAt(), h.holdExpiresAt());
+        Instant start = parseLocal(r.at(), t);
+
+        if (authenticatedCustomerId != null) {
+            Appointment a = booking.holdAndConfirm(authenticatedCustomerId, r.itemId(), r.professionalId(), start);
+            String token = jwt.issue(new AuthPrincipal(authenticatedCustomerId, TenantContext.require(), Role.CUSTOMER), CUSTOMER_TOKEN_TTL);
+            return PublicDtos.HoldResponse.confirmed(a.getId(), a.getProfessionalId(), a.getStartAt(), token);
+        }
+
+        HoldResult h = booking.hold(r.itemId(), r.professionalId(), start, r.name(), r.email(), r.phone());
+        return PublicDtos.HoldResponse.pending(h.appointmentId(), h.professionalId(), h.startAt(), h.holdExpiresAt());
     }
 
     /** O token do cliente sai daqui: ele já provou que o celular é dele. */

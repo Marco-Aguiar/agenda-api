@@ -66,7 +66,11 @@ public class PublicBookingController {
     @ResponseStatus(HttpStatus.CREATED)
     public HoldResponse hold(@PathVariable String slug, @RequestBody HoldRequest request) {
         binder.bind(slug);
-        return service.hold(request);
+        UUID customerId = com.agenda_api.auth.CurrentUser.get()
+                .filter(p -> p.role() == com.agenda_api.auth.Role.CUSTOMER)
+                .map(com.agenda_api.auth.AuthPrincipal::subjectId)
+                .orElse(null);
+        return service.hold(request, customerId);
     }
 
     @PostMapping("/appointments/{id}/confirm")

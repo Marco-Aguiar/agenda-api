@@ -29,7 +29,19 @@ public final class PublicDtos {
 
     public record HoldRequest(UUID itemId, UUID professionalId, String at, String name, String email, String phone) {}
 
-    public record HoldResponse(UUID appointmentId, UUID professionalId, Instant startAt, Instant holdExpiresAt) {}
+    /**
+     * confirmed=true: cliente já verificado, agendamento confirmado na hora — holdExpiresAt é null, customerToken preenchido.
+     * confirmed=false: fluxo normal, precisa chamar /confirm com o código WhatsApp.
+     */
+    public record HoldResponse(UUID appointmentId, UUID professionalId, Instant startAt, Instant holdExpiresAt,
+                                boolean confirmed, String customerToken) {
+        public static HoldResponse pending(UUID appointmentId, UUID professionalId, Instant startAt, Instant holdExpiresAt) {
+            return new HoldResponse(appointmentId, professionalId, startAt, holdExpiresAt, false, null);
+        }
+        public static HoldResponse confirmed(UUID appointmentId, UUID professionalId, Instant startAt, String token) {
+            return new HoldResponse(appointmentId, professionalId, startAt, null, true, token);
+        }
+    }
 
     public record ConfirmRequest(String code) {}
 
