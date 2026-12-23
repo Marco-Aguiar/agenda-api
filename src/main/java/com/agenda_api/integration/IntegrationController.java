@@ -32,14 +32,12 @@ public class IntegrationController {
 
     /** Inicia o fluxo OAuth. Profissional autenticado clica em "Conectar Google Agenda". */
     @GetMapping("/connect")
-    public jakarta.servlet.http.HttpServletResponse connect(jakarta.servlet.http.HttpServletResponse response)
-            throws java.io.IOException {
+    public void connect(jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
         AuthPrincipal p = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Professional professional = professionals.findByUserId(p.subjectId())
                 .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
         String url = googleCalendarService.buildAuthUrl(professional.getTenantId(), professional.getId());
         response.sendRedirect(url);
-        return response;
     }
 
     /** Callback do Google após o profissional autorizar. */
@@ -47,9 +45,16 @@ public class IntegrationController {
     public org.springframework.http.ResponseEntity<Void> callback(
             @RequestParam String code,
             @RequestParam String state) {
-        googleCalendarService.handleCallback(code, state);
-        return org.springframework.http.ResponseEntity.status(HttpStatus.FOUND)
-                .location(URI.create("/?google_connected=true"))
+        // Parse state here so TenantContext is set before @Transactional opens the connection
+        String[] parts = state.split(":");
+        com.agenda_api.common.tenant.TenantContext.set(java.util.UUID.fromString(parts[0]));
+        try {
+            googleCalendarService.handleCallback(code, state);
+        } finally {
+            com.agenda_api.common.tenant.TenantContext.clear();
+        }
+        return org.springframework.http.ResponseEntity.status(org.springframework.http.HttpStatus.FOUND)
+                .location(java.net.URI.create("/?google_connected=true"))
                 .build();
     }
 

@@ -1,7 +1,6 @@
 package com.agenda_api.integration;
 
 import com.agenda_api.common.error.ApiException;
-import com.agenda_api.common.tenant.TenantContext;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.google.api.client.auth.oauth2.AuthorizationCodeRequestUrl;
@@ -71,7 +70,6 @@ public class GoogleCalendarService {
         String[] parts = state.split(":");
         UUID tenantId = UUID.fromString(parts[0]);
         UUID professionalId = UUID.fromString(parts[1]);
-        TenantContext.set(tenantId);
         Professional professional = professionals.findById(professionalId)
                 .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
 
