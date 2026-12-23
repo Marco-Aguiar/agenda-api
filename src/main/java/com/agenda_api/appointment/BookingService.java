@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 public class BookingService {
 
     public static final Duration HOLD_TTL = Duration.ofMinutes(10);
-    public static final int MAX_ACTIVE_APPOINTMENTS = 2;
+    public static final int MAX_ACTIVE_APPOINTMENTS = 5;
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     public record HoldResult(UUID appointmentId, UUID professionalId, Instant startAt, Instant holdExpiresAt) {}
