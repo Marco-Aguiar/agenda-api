@@ -68,6 +68,9 @@ public class Appointment {
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    @Column(name = "google_event_id")
+    private String googleEventId;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -106,6 +109,8 @@ public class Appointment {
     public UUID getRescheduledFrom() { return rescheduledFrom; }
     public Instant getCreatedAt() { return createdAt; }
 
+    public String getGoogleEventId() { return googleEventId; }
+    public void setGoogleEventId(String googleEventId) { this.googleEventId = googleEventId; }
     public void setHoldExpiresAt(Instant holdExpiresAt) { this.holdExpiresAt = holdExpiresAt; }
     public void setRescheduledFrom(UUID rescheduledFrom) { this.rescheduledFrom = rescheduledFrom; }
 

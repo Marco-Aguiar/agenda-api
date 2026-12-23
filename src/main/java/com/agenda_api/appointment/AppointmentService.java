@@ -42,12 +42,14 @@ public class AppointmentService {
     private final CatalogService catalog;
     private final AppointmentViews views;
     private final TenantService tenants;
+    private final com.agenda_api.integration.GoogleCalendarClient googleCalendar;
     private final Clock clock;
 
     public AppointmentService(AppointmentRepository appointments, CustomerService customers,
                               ProfessionalService professionalService, BookingService booking,
                               AvailabilityService availability, NotificationService notifications,
-                              CatalogService catalog, AppointmentViews views, TenantService tenants, Clock clock) {
+                              CatalogService catalog, AppointmentViews views, TenantService tenants,
+                              com.agenda_api.integration.GoogleCalendarClient googleCalendar, Clock clock) {
         this.appointments = appointments;
         this.customers = customers;
         this.professionalService = professionalService;
@@ -57,6 +59,7 @@ public class AppointmentService {
         this.catalog = catalog;
         this.views = views;
         this.tenants = tenants;
+        this.googleCalendar = googleCalendar;
         this.clock = clock;
     }
 
@@ -114,6 +117,7 @@ public class AppointmentService {
         notifications.toCustomer(a.getCustomerId(), "BOOKING_CANCELLED_BY_STAFF", a.getId(),
                 MessageTemplates.cancelledByStaff(tenant.getName(), catalog.require(a.getServiceId()).getName(),
                         MessageTemplates.when(a.getStartAt(), zone), suggestions));
+        googleCalendar.cancelEvent(a.getProfessionalId(), a.getGoogleEventId());
         return view(a);
     }
 
@@ -144,6 +148,7 @@ public class AppointmentService {
                 MessageTemplates.staffCancelledByCustomer(customer.getName(), serviceName, when, late));
         notifications.toCustomer(customerId, "BOOKING_CANCELLED_BY_CUSTOMER", a.getId(),
                 MessageTemplates.customerCancelledOwn(serviceName, when));
+        googleCalendar.cancelEvent(a.getProfessionalId(), a.getGoogleEventId());
         return new CancelResult(late);
     }
 
@@ -179,6 +184,7 @@ public class AppointmentService {
                 MessageTemplates.staffRescheduledByCustomer(customer.getName(), serviceName, fromWhen, toWhen));
         notifications.toCustomer(customerId, "BOOKING_RESCHEDULED", created.getId(),
                 MessageTemplates.customerRescheduled(serviceName, fromWhen, toWhen));
+        googleCalendar.cancelEvent(old.getProfessionalId(), old.getGoogleEventId());
         return views.customer(List.of(created)).get(0);
     }
 

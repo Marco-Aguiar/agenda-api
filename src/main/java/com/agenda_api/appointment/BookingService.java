@@ -44,12 +44,13 @@ public class BookingService {
     private final VerificationService verification;
     private final NotificationService notifications;
     private final TenantService tenants;
+    private final com.agenda_api.integration.GoogleCalendarClient googleCalendar;
     private final Clock clock;
 
     public BookingService(AppointmentRepository appointments, AvailabilityService availability, CatalogService catalog,
                           CustomerService customers, ProfessionalRepository professionals,
                           VerificationService verification, NotificationService notifications, TenantService tenants,
-                          Clock clock) {
+                          com.agenda_api.integration.GoogleCalendarClient googleCalendar, Clock clock) {
         this.appointments = appointments;
         this.availability = availability;
         this.catalog = catalog;
@@ -58,6 +59,7 @@ public class BookingService {
         this.verification = verification;
         this.notifications = notifications;
         this.tenants = tenants;
+        this.googleCalendar = googleCalendar;
         this.clock = clock;
     }
 
@@ -192,11 +194,25 @@ public class BookingService {
         Tenant tenant = tenants.current();
         String serviceName = catalog.require(a.getServiceId()).getName();
         String when = MessageTemplates.when(a.getStartAt(), ZoneId.of(tenant.getTimezone()));
+        Professional professional = professionals.findById(a.getProfessionalId()).orElse(null);
+        String professionalName = professional != null ? professional.getDisplayName() : "profissional";
+
         notifications.toStaff(a.getProfessionalId(), a.getId(), "BOOKING_CREATED",
                 MessageTemplates.staffNewBooking(customer.getName(), serviceName, when));
-        String professionalName = professionals.findById(a.getProfessionalId())
-                .map(Professional::getDisplayName).orElse("profissional");
         notifications.toCustomer(customer.getId(), "BOOKING_CONFIRMED", a.getId(),
                 MessageTemplates.bookingConfirmed(tenant.getName(), serviceName, professionalName, when));
+
+        if (professional != null) {
+            String eventId = googleCalendar.createEvent(
+                    a.getProfessionalId(),
+                    serviceName + " — " + customer.getName(),
+                    "Cliente: " + customer.getName() + "\nTelefone: " + customer.getPhone(),
+                    a.getStartAt(), a.getEndAt(), tenant.getTimezone(),
+                    customer.getName(), customer.getEmail());
+            if (eventId != null) {
+                a.setGoogleEventId(eventId);
+                appointments.save(a);
+            }
+        }
     }
 }

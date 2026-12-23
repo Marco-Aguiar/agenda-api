@@ -57,6 +57,10 @@ agenda:
   mail:
     # Remetente padrão nos e-mails enviados pelo sistema.
     from: ${MAIL_FROM:noreply@agenda.app}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8080/api/integrations/google/callback}
 # Para habilitar envio real de e-mail, defina as variáveis de ambiente abaixo:
 #   SPRING_MAIL_HOST=smtp.resend.com
 #   SPRING_MAIL_PORT=587
