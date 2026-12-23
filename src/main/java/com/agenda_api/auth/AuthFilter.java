@@ -58,6 +58,7 @@ class AuthFilter extends OncePerRequestFilter {
                 || path.equals("/api/auth/login")
                 || path.startsWith("/api/bot/")
                 || path.startsWith("/actuator/health")
-                || path.equals("/error");
+                || path.equals("/error")
+                || path.equals("/api/integrations/google/callback");
     }
 }
