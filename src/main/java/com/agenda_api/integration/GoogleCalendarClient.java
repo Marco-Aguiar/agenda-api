@@ -84,8 +84,8 @@ public class GoogleCalendarClient {
                 .setJsonFactory(GsonFactory.getDefaultInstance())
                 .setTokenServerUrl(new com.google.api.client.http.GenericUrl("https://oauth2.googleapis.com/token"))
                 .setClientAuthentication(new ClientParametersAuthentication(
-                        calendarService.getFlow().getClientId(),
-                        calendarService.getFlow().getClientSecret()))
+                        calendarService.getClientId(),
+                        calendarService.getClientSecret()))
                 .build();
         credential.setAccessToken(token.getAccessToken());
         credential.setRefreshToken(token.getRefreshToken());

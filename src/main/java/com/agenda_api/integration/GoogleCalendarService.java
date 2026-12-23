@@ -33,6 +33,8 @@ public class GoogleCalendarService {
     private final ProfessionalRepository professionals;
     private final GoogleAuthorizationCodeFlow flow;
     private final String redirectUri;
+    private final String clientId;
+    private final String clientSecret;
 
     public GoogleCalendarService(IntegrationTokenRepository tokens,
                                  ProfessionalRepository professionals,
@@ -42,6 +44,8 @@ public class GoogleCalendarService {
         this.tokens = tokens;
         this.professionals = professionals;
         this.redirectUri = redirectUri;
+        this.clientId = clientId;
+        this.clientSecret = clientSecret;
 
         GoogleClientSecrets.Details details = new GoogleClientSecrets.Details()
                 .setClientId(clientId)
@@ -109,4 +113,6 @@ public class GoogleCalendarService {
 
     public GoogleAuthorizationCodeFlow getFlow() { return flow; }
     public String getRedirectUri() { return redirectUri; }
+    public String getClientId() { return clientId; }
+    public String getClientSecret() { return clientSecret; }
 }
