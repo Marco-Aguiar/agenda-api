@@ -90,10 +90,90 @@ A API sobe em `http://localhost:8080`. Na primeira vez, o build baixa as depend�
 | `WHATSAPP_VERIFY_TOKEN` | `dev-verify-token` | Token de verificação do webhook |
 | `WHATSAPP_APP_SECRET` | vazio | Segredo do app Meta. Se definido, a assinatura do webhook é exigida |
 | `WHATSAPP_API_VERSION` | `v21.0` | Versão da Graph API |
+| `GOOGLE_CLIENT_ID` | vazio | Client ID do OAuth 2.0 do Google Cloud |
+| `GOOGLE_CLIENT_SECRET` | vazio | Client Secret do OAuth 2.0 do Google Cloud |
+| `GOOGLE_REDIRECT_URI` | `http://localhost:8080/api/integrations/google/callback` | URI de redirecionamento registrada no Google Cloud Console |
 | `SPRING_MAIL_HOST` | vazio | Host SMTP. Vazio = e-mails simulados no log |
 | `SPRING_MAIL_PORT` | `587` | Porta SMTP |
 | `SPRING_MAIL_USERNAME` / `SPRING_MAIL_PASSWORD` | — | Credenciais SMTP |
 | `MAIL_FROM` | `noreply@agenda.app` | Endereço remetente dos e-mails |
+
+## Configuração do WhatsApp (token permanente)
+
+A API usa a **WhatsApp Cloud API** da Meta. Para enviar mensagens reais:
+
+**1. Criar um Usuário do Sistema (System User) no Meta Business Suite**
+
+1. Acesse [business.facebook.com](https://business.facebook.com) → Configurações do Negócio → Usuários → Usuários do Sistema
+2. Crie um novo usuário do sistema com papel **Admin**
+3. Clique em **Adicionar Ativos** → selecione o app Meta → conceda acesso **completo**
+
+**2. Atribuir o app ao usuário do sistema**
+
+1. Configurações do Negócio → Contas → Apps → selecione seu app
+2. **Adicionar Pessoas** → selecione o usuário do sistema criado → papel **Admin**
+
+**3. Gerar o token permanente**
+
+1. Volte para Usuários do Sistema → selecione o usuário → **Gerar Novo Token**
+2. Selecione o app, defina expiração **Nunca** e marque as permissões:
+   - `whatsapp_business_messaging`
+   - `whatsapp_business_management`
+3. Copie o token e defina no `.env`:
+   ```
+   WHATSAPP_TOKEN=<token-gerado>
+   ```
+
+> **Custo zero:** mensagens de reação à ação do cliente (confirmação, cancelamento, remarcação, código de verificação) são enviadas dentro da janela de 24 h e não cobram template. Lembretes proativos (`ReminderService`) estão **desativados** no código para evitar custos.
+
+## Configuração do Google Calendar (OAuth por profissional)
+
+Cada profissional pode conectar o próprio Google Calendar. Agendamentos confirmados criam eventos automaticamente.
+
+**1. Criar credenciais no Google Cloud Console**
+
+1. Acesse [console.cloud.google.com](https://console.cloud.google.com) → APIs e Serviços → Credenciais
+2. **Criar credenciais** → ID do cliente OAuth 2.0 → tipo **Aplicativo da Web**
+3. Em **URIs de redirecionamento autorizados**, adicione:
+   - `http://localhost:8080/api/integrations/google/callback` (desenvolvimento)
+   - A URI do seu domínio em produção
+4. Copie o Client ID e o Client Secret para o `.env`:
+   ```
+   GOOGLE_CLIENT_ID=<client-id>
+   GOOGLE_CLIENT_SECRET=<client-secret>
+   GOOGLE_REDIRECT_URI=http://localhost:8080/api/integrations/google/callback
+   ```
+
+**2. Ativar a API do Google Calendar**
+
+APIs e Serviços → Biblioteca → busca **Google Calendar API** → Ativar.
+
+**3. Profissional conecta o próprio Google Calendar**
+
+O profissional (ou dono) faz a autorização uma única vez:
+
+```http
+GET /api/integrations/google/connect
+Authorization: Bearer <token-do-profissional>
+```
+
+A resposta é um redirect 302 para a tela de consentimento do Google. Após autorizar, o callback é processado automaticamente e o token OAuth é salvo. A partir daí, todo agendamento confirmado para aquele profissional cria um evento no Google Calendar e toda cancelamento ou remarcação cancela o evento anterior.
+
+**4. Verificar status da conexão**
+
+```http
+GET /api/integrations/google/status
+Authorization: Bearer <token-do-profissional>
+```
+
+Retorna `{"connected": true}`.
+
+**5. Desconectar**
+
+```http
+DELETE /api/integrations/google/disconnect
+Authorization: Bearer <token-do-profissional>
+```
 
 ## Endpoints
 
@@ -127,6 +207,10 @@ Autenticação por `Authorization: Bearer <token>`. Papéis: **OWNER** (dono), *
 | `GET /api/public/{slug}/me/appointments` | cliente | Meus agendamentos |
 | `POST /api/public/{slug}/me/appointments/{id}/cancel` · `/reschedule` | cliente | Cancelar e remarcar |
 | `GET/POST /api/bot/whatsapp` | Meta | Webhook do WhatsApp |
+| `GET /api/integrations/google/connect` | staff | Inicia OAuth do Google Calendar (redireciona para o Google) |
+| `GET /api/integrations/google/callback` | aberto | Callback OAuth (chamado pelo Google após autorização) |
+| `GET /api/integrations/google/status` | staff | Verifica se o Google Calendar está conectado |
+| `DELETE /api/integrations/google/disconnect` | staff | Desconecta o Google Calendar |
 
 Erros voltam como `{"error": "mensagem"}` com o status HTTP adequado.
 
@@ -182,6 +266,7 @@ As migrations ficam em `src/main/resources/db/migration`. Histórico:
 | V6 | Função `find_login` retorna `name` |
 | V7 | Papel MANAGER na constraint `users_role_check` |
 | V8 | Tabela `integration_tokens` (OAuth por profissional/provedor) |
+| V9 | Campo `google_event_id` em `appointments` |
 
 **Nunca edite uma migration já aplicada**: crie uma nova. O Flyway recusa a aplicação se uma migration antiga mudar.
 
