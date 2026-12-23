@@ -1,9 +1,7 @@
 package com.agenda_api.integration;
 
-import com.agenda_api.auth.AuthPrincipal;
-import com.agenda_api.auth.CurrentUser;
-import com.agenda_api.auth.Role;
 import com.agenda_api.common.error.ApiException;
+import com.agenda_api.common.tenant.TenantContext;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.google.api.client.auth.oauth2.AuthorizationCodeRequestUrl;
@@ -61,16 +59,19 @@ public class GoogleCalendarService {
         }
     }
 
-    public String buildAuthUrl(UUID professionalId) {
+    public String buildAuthUrl(UUID tenantId, UUID professionalId) {
         AuthorizationCodeRequestUrl url = flow.newAuthorizationUrl()
                 .setRedirectUri(redirectUri)
-                .setState(professionalId.toString());
+                .setState(tenantId + ":" + professionalId);
         return url.build();
     }
 
     @Transactional
     public void handleCallback(String code, String state) {
-        UUID professionalId = UUID.fromString(state);
+        String[] parts = state.split(":");
+        UUID tenantId = UUID.fromString(parts[0]);
+        UUID professionalId = UUID.fromString(parts[1]);
+        TenantContext.set(tenantId);
         Professional professional = professionals.findById(professionalId)
                 .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
 
@@ -85,7 +86,7 @@ public class GoogleCalendarService {
                 ? Instant.now().plusSeconds(response.getExpiresInSeconds())
                 : null;
 
-        UUID tenantId = professional.getTenantId();
+        // tenantId already resolved from state above
         tokens.findByProfessionalIdAndProvider(professionalId, PROVIDER)
                 .ifPresentOrElse(
                         t -> t.refresh(response.getAccessToken(), response.getRefreshToken(), expiresAt),

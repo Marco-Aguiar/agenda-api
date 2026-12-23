@@ -37,7 +37,7 @@ public class IntegrationController {
         AuthPrincipal p = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Professional professional = professionals.findByUserId(p.subjectId())
                 .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
-        String url = googleCalendarService.buildAuthUrl(professional.getId());
+        String url = googleCalendarService.buildAuthUrl(professional.getTenantId(), professional.getId());
         response.sendRedirect(url);
         return response;
     }
