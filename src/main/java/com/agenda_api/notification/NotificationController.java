@@ -31,7 +31,7 @@ public class NotificationController {
 
     @GetMapping
     public List<NotificationView> mine() {
-        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         return service.panelFor(me.subjectId()).stream()
                 .map(n -> new NotificationView(n.getId(), n.getType(), n.getMessage(), n.getAppointmentId(),
                         n.getCreatedAt(), n.getReadAt())).toList();
@@ -40,7 +40,7 @@ public class NotificationController {
     @PostMapping("/{id}/read")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void read(@PathVariable UUID id) {
-        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         service.markRead(me.subjectId(), id);
     }
 }

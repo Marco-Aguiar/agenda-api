@@ -65,7 +65,7 @@ public class AppointmentService {
     /** Agenda do período (datas no fuso do estabelecimento). O profissional só vê a própria. */
     @Transactional(readOnly = true)
     public List<AppointmentView> agenda(LocalDate from, LocalDate to, UUID professionalFilter) {
-        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         if (to.isBefore(from) || to.isAfter(from.plusDays(62))) {
             throw ApiException.badRequest("Período inválido (máximo de 62 dias)");
         }
@@ -196,7 +196,7 @@ public class AppointmentService {
     // ---------------------------------------------------------------- apoio
 
     private Appointment staffOwned(UUID id) {
-        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Appointment a = appointments.findById(id).orElseThrow(() -> ApiException.notFound("Agendamento não encontrado"));
         UUID own = professionalService.currentProfessionalId();
         if (own != null && !own.equals(a.getProfessionalId())) {

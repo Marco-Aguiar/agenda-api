@@ -48,7 +48,7 @@ public class CustomerService {
     /** O dono vê todos os clientes; o profissional vê só quem já atendeu (ou vai atender) com ele. */
     @Transactional(readOnly = true)
     public List<CustomerResponse> search(String term, int page, int size) {
-        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         String clean = term == null ? "" : term.trim();
         var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE));
         UUID own = professionalService.currentProfessionalId();
@@ -67,7 +67,7 @@ public class CustomerService {
 
     @Transactional
     public CustomerResponse block(UUID id) {
-        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Customer c = visible(id);
         if (isBlocked(id)) throw ApiException.conflict("Este cliente já está bloqueado");
         blocks.saveAndFlush(new CustomerBlock(TenantContext.require(), id, me.subjectId()));
@@ -77,7 +77,7 @@ public class CustomerService {
 
     @Transactional
     public CustomerResponse unblock(UUID id) {
-        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Customer c = visible(id);
         CustomerBlock block = blocks.findByCustomerIdAndUnblockedAtIsNull(id)
                 .orElseThrow(() -> ApiException.conflict("Este cliente não está bloqueado"));
@@ -125,7 +125,7 @@ public class CustomerService {
     }
 
     private Customer visible(UUID id) {
-        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Customer c = require(id);
         UUID own = professionalService.currentProfessionalId();
         if (own != null && !appointments.existsByCustomerIdAndProfessionalId(id, own)) {

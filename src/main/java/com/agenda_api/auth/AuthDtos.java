@@ -1,5 +1,6 @@
 package com.agenda_api.auth;
 
+import java.util.List;
 import java.util.UUID;
 
 public final class AuthDtos {
@@ -14,7 +15,18 @@ public final class AuthDtos {
 
     public record AuthResponse(String token, UUID userId, UUID tenantId, Role role, String name) {}
 
-    public record MeResponse(UUID userId, UUID tenantId, Role role, String name, String email, UUID professionalId) {}
+    public record TenantRef(UUID id, String slug, String name, String logoUrl, Role role) {}
+
+    public record MeResponse(UUID userId, UUID tenantId, Role role, String name, String email, UUID professionalId,
+                             List<TenantRef> tenants) {}
+
+    public record CreateManagerRequest(String name, String email, String phone, String password) {}
+
+    public record ManagerView(UUID userId, UUID tenantId, Role role, String name, String email) {}
+
+    public record SwitchTenantRequest(UUID tenantId) {}
+
+    public record TokenResponse(String token) {}
 
     public record ForgotPasswordRequest(String email) {}
 

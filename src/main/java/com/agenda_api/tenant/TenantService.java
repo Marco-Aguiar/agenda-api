@@ -99,7 +99,7 @@ public class TenantService {
 
     @Transactional(readOnly = true)
     public List<ReminderRuleDto> reminderRules() {
-        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         return reminderRules.findAll().stream()
                 .map(r -> new ReminderRuleDto(r.getMinutesBefore(), r.getChannel()))
                 .sorted(java.util.Comparator.comparingInt(ReminderRuleDto::minutesBefore))

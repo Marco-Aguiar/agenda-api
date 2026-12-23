@@ -26,7 +26,7 @@ public class TenantController {
 
     @GetMapping
     public TenantResponse get() {
-        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         return service.get();
     }
 
@@ -37,7 +37,7 @@ public class TenantController {
 
     @GetMapping("/business-hours")
     public List<BusinessHourDto> businessHours() {
-        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         return service.businessHours();
     }
 

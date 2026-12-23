@@ -31,7 +31,7 @@ public class CatalogController {
 
     @GetMapping
     public List<CatalogItemView> list() {
-        CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         return service.list(false);
     }
 

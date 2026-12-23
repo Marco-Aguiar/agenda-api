@@ -1,11 +1,15 @@
 package com.agenda_api.auth;
 
 import com.agenda_api.auth.AuthDtos.AuthResponse;
+import com.agenda_api.auth.AuthDtos.CreateManagerRequest;
 import com.agenda_api.auth.AuthDtos.ForgotPasswordRequest;
 import com.agenda_api.auth.AuthDtos.LoginRequest;
+import com.agenda_api.auth.AuthDtos.ManagerView;
 import com.agenda_api.auth.AuthDtos.MeResponse;
 import com.agenda_api.auth.AuthDtos.ResetPasswordRequest;
 import com.agenda_api.auth.AuthDtos.SignupRequest;
+import com.agenda_api.auth.AuthDtos.SwitchTenantRequest;
+import com.agenda_api.auth.AuthDtos.TokenResponse;
 import com.agenda_api.common.error.ApiException;
 import com.agenda_api.common.tenant.TenantContext;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -55,6 +59,17 @@ public class AuthController {
     @GetMapping("/me")
     public MeResponse me() {
         return service.me();
+    }
+
+    @PostMapping("/switch-tenant")
+    public TokenResponse switchTenant(@RequestBody SwitchTenantRequest request) {
+        return service.switchTenant(request);
+    }
+
+    @PostMapping("/managers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ManagerView createManager(@RequestBody CreateManagerRequest request) {
+        return service.createManager(request);
     }
 
     @PostMapping("/forgot-password")

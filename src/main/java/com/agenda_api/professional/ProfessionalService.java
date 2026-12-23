@@ -89,8 +89,8 @@ public class ProfessionalService {
     /** O dono vê toda a equipe; o profissional vê só a si mesmo. */
     @Transactional(readOnly = true)
     public List<ProfessionalView> list() {
-        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
-        List<Professional> list = me.role() == Role.OWNER
+        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
+        List<Professional> list = me.role() != Role.PROFESSIONAL
                 ? professionals.findAllByOrderByDisplayNameAsc()
                 : professionals.findByUserId(me.subjectId()).map(List::of).orElse(List.of());
         return list.stream().map(p -> view(p, null)).toList();
@@ -126,8 +126,8 @@ public class ProfessionalService {
     /** Id do profissional logado, ou null se o usuário atual é o dono. */
     @Transactional(readOnly = true)
     public UUID currentProfessionalId() {
-        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
-        if (me.role() == Role.OWNER) return null;
+        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
+        if (me.role() != Role.PROFESSIONAL) return null;
         return professionals.findByUserId(me.subjectId())
                 .orElseThrow(() -> ApiException.forbidden("Profissional não encontrado")).getId();
     }
@@ -243,7 +243,7 @@ public class ProfessionalService {
 
     /** Dono: qualquer profissional. Profissional: só o próprio registro. */
     private Professional manageable(UUID professionalId) {
-        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Professional p = professionals.findById(professionalId)
                 .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
         if (me.role() == Role.PROFESSIONAL && !p.getUserId().equals(me.subjectId())) {

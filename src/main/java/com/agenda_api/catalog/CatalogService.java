@@ -52,14 +52,14 @@ public class CatalogService {
 
     @Transactional
     public CatalogItemView createService(CreateServiceRequest r) {
-        CurrentUser.requireRole(Role.OWNER);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER);
         CatalogItem item = saveNew(new CatalogItem(TenantContext.require(), name(r.name()), ItemKind.SERVICE));
         return toViews(List.of(item)).get(0);
     }
 
     @Transactional
     public CatalogItemView createCombo(CreateComboRequest r) {
-        CurrentUser.requireRole(Role.OWNER);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER);
         CatalogItem combo = saveNew(new CatalogItem(TenantContext.require(), name(r.name()), ItemKind.COMBO));
         replaceParts(combo.getId(), r.serviceIds());
         return toViews(List.of(combo)).get(0);
@@ -67,7 +67,7 @@ public class CatalogService {
 
     @Transactional
     public CatalogItemView update(UUID id, UpdateItemRequest r) {
-        CurrentUser.requireRole(Role.OWNER);
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER);
         CatalogItem item = require(id);
         if (r.name() != null) item.setName(name(r.name()));
         if (r.active() != null) item.setActive(r.active());

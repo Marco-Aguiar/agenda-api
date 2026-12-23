@@ -1,9 +1,14 @@
 package com.agenda_api.auth;
 
 import com.agenda_api.auth.AuthDtos.AuthResponse;
+import com.agenda_api.auth.AuthDtos.CreateManagerRequest;
 import com.agenda_api.auth.AuthDtos.LoginRequest;
+import com.agenda_api.auth.AuthDtos.ManagerView;
 import com.agenda_api.auth.AuthDtos.MeResponse;
 import com.agenda_api.auth.AuthDtos.SignupRequest;
+import com.agenda_api.auth.AuthDtos.SwitchTenantRequest;
+import com.agenda_api.auth.AuthDtos.TenantRef;
+import com.agenda_api.auth.AuthDtos.TokenResponse;
 import com.agenda_api.common.PhoneNumbers;
 import com.agenda_api.common.Slugs;
 import com.agenda_api.common.error.ApiException;
@@ -12,10 +17,12 @@ import com.agenda_api.common.tenant.TenantLookup;
 import com.agenda_api.notification.EmailSender;
 import com.agenda_api.notification.MessageTemplates;
 import com.agenda_api.notification.ReminderRule;
+import com.agenda_api.common.PhoneNumbers;
 import com.agenda_api.notification.ReminderRuleRepository;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.tenant.Tenant;
 import com.agenda_api.tenant.TenantRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +33,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -101,10 +109,40 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public MeResponse me() {
-        AuthPrincipal p = CurrentUser.requireRole(Role.OWNER, Role.PROFESSIONAL);
+        AuthPrincipal p = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         UserAccount user = users.findById(p.subjectId()).orElseThrow(() -> ApiException.unauthorized("Usuário não encontrado"));
         UUID professionalId = professionals.findByUserId(user.getId()).map(pr -> pr.getId()).orElse(null);
-        return new MeResponse(user.getId(), user.getTenantId(), user.getRole(), user.getName(), user.getEmail(), professionalId);
+        Tenant tenant = tenants.findById(user.getTenantId()).orElseThrow(() -> ApiException.unauthorized("Estabelecimento não encontrado"));
+        List<TenantRef> tenantRefs = List.of(new TenantRef(tenant.getId(), tenant.getSlug(), tenant.getName(), tenant.getLogoUrl(), user.getRole()));
+        return new MeResponse(user.getId(), user.getTenantId(), user.getRole(), user.getName(), user.getEmail(), professionalId, tenantRefs);
+    }
+
+    @Transactional(readOnly = true)
+    public TokenResponse switchTenant(SwitchTenantRequest r) {
+        AuthPrincipal p = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
+        UserAccount user = users.findById(p.subjectId()).orElseThrow(() -> ApiException.unauthorized("Usuário não encontrado"));
+        if (!user.getTenantId().equals(r.tenantId())) throw ApiException.forbidden("Sem acesso a este estabelecimento");
+        String token = jwt.issue(new AuthPrincipal(user.getId(), user.getTenantId(), user.getRole()), STAFF_TOKEN_TTL);
+        return new TokenResponse(token);
+    }
+
+    @Transactional
+    public ManagerView createManager(CreateManagerRequest r) {
+        CurrentUser.requireRole(Role.OWNER);
+        if (r.name() == null || r.name().isBlank()) throw ApiException.badRequest("Nome é obrigatório");
+        String email = r.email() == null ? "" : r.email().trim().toLowerCase();
+        if (!EMAIL.matcher(email).matches()) throw ApiException.badRequest("E-mail inválido");
+        if (r.password() == null || r.password().length() < 8)
+            throw ApiException.badRequest("A senha precisa ter pelo menos 8 caracteres");
+        String phone = r.phone() == null || r.phone().isBlank() ? null : PhoneNumbers.normalize(r.phone());
+        UUID tenantId = TenantContext.require();
+        try {
+            UserAccount user = users.saveAndFlush(new UserAccount(tenantId, Role.MANAGER, r.name().trim(),
+                    email, phone, PasswordHasher.hash(r.password())));
+            return new ManagerView(user.getId(), tenantId, Role.MANAGER, user.getName(), user.getEmail());
+        } catch (DataIntegrityViolationException e) {
+            throw ApiException.conflict("Este e-mail já está cadastrado");
+        }
     }
 
     /**
