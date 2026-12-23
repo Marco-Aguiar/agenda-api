@@ -42,7 +42,7 @@ public class BackgroundJobs {
                 try {
                     appointments.expireHolds();
                     appointments.autoComplete();
-                    reminders.enqueueDue();
+                    // reminders.enqueueDue(); // desativado — evita custo com templates WhatsApp
                     notifications.dispatchPending();
                 } catch (RuntimeException e) {
                     log.error("Falha nos jobs do estabelecimento {}", tenantId, e);
