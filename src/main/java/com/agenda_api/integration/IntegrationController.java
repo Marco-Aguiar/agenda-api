@@ -34,7 +34,7 @@ public class IntegrationController {
     @GetMapping("/connect")
     public jakarta.servlet.http.HttpServletResponse connect(jakarta.servlet.http.HttpServletResponse response)
             throws java.io.IOException {
-        AuthPrincipal p = CurrentUser.requireRole(Role.PROFESSIONAL);
+        AuthPrincipal p = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Professional professional = professionals.findByUserId(p.subjectId())
                 .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
         String url = googleCalendarService.buildAuthUrl(professional.getId());
@@ -57,7 +57,7 @@ public class IntegrationController {
     @DeleteMapping("/disconnect")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void disconnect() {
-        AuthPrincipal p = CurrentUser.requireRole(Role.PROFESSIONAL);
+        AuthPrincipal p = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Professional professional = professionals.findByUserId(p.subjectId())
                 .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
         googleCalendarService.disconnect(professional.getId());
@@ -66,7 +66,7 @@ public class IntegrationController {
     /** Retorna se o profissional autenticado tem Google Agenda conectado. */
     @GetMapping("/status")
     public ConnectedStatus status() {
-        AuthPrincipal p = CurrentUser.requireRole(Role.PROFESSIONAL);
+        AuthPrincipal p = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Professional professional = professionals.findByUserId(p.subjectId())
                 .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
         return new ConnectedStatus(googleCalendarService.isConnected(professional.getId()));
