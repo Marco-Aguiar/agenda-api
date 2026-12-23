@@ -11,6 +11,7 @@ import com.agenda_api.common.error.ApiException;
 import com.agenda_api.common.tenant.TenantContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
@@ -51,6 +52,7 @@ public class CatalogService {
     }
 
     @Transactional
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     public CatalogItemView createService(CreateServiceRequest r) {
         CurrentUser.requireRole(Role.OWNER, Role.MANAGER);
         CatalogItem item = saveNew(new CatalogItem(TenantContext.require(), name(r.name()), ItemKind.SERVICE));
@@ -58,6 +60,7 @@ public class CatalogService {
     }
 
     @Transactional
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     public CatalogItemView createCombo(CreateComboRequest r) {
         CurrentUser.requireRole(Role.OWNER, Role.MANAGER);
         CatalogItem combo = saveNew(new CatalogItem(TenantContext.require(), name(r.name()), ItemKind.COMBO));
@@ -66,6 +69,7 @@ public class CatalogService {
     }
 
     @Transactional
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     public CatalogItemView update(UUID id, UpdateItemRequest r) {
         CurrentUser.requireRole(Role.OWNER, Role.MANAGER);
         CatalogItem item = require(id);

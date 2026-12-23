@@ -23,6 +23,7 @@ import com.agenda_api.scheduling.ProfessionalAgenda.ExceptionKind;
 import com.agenda_api.tenant.TenantService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -66,6 +67,7 @@ public class ProfessionalService {
     // ------------------------------------------------------------------ equipe
 
     @Transactional
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     public ProfessionalView create(CreateProfessionalRequest r) {
         CurrentUser.requireRole(Role.OWNER);
         if (r.displayName() == null || r.displayName().isBlank()) throw ApiException.badRequest("Nome é obrigatório");
@@ -102,6 +104,7 @@ public class ProfessionalService {
     }
 
     @Transactional
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     public ProfessionalView update(UUID id, UpdateProfessionalRequest r) {
         Professional p = manageable(id);
         if (r.displayName() != null) {
@@ -221,6 +224,7 @@ public class ProfessionalService {
     }
 
     @Transactional
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     public List<OfferDto> replaceOffers(UUID professionalId, List<OfferDto> items) {
         manageable(professionalId);
         Set<UUID> seen = new HashSet<>();
