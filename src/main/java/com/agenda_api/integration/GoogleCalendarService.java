@@ -4,7 +4,6 @@ import com.agenda_api.auth.AuthPrincipal;
 import com.agenda_api.auth.CurrentUser;
 import com.agenda_api.auth.Role;
 import com.agenda_api.common.error.ApiException;
-import com.agenda_api.common.tenant.TenantContext;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.google.api.client.auth.oauth2.AuthorizationCodeRequestUrl;
@@ -86,11 +85,12 @@ public class GoogleCalendarService {
                 ? Instant.now().plusSeconds(response.getExpiresInSeconds())
                 : null;
 
+        UUID tenantId = professional.getTenantId();
         tokens.findByProfessionalIdAndProvider(professionalId, PROVIDER)
                 .ifPresentOrElse(
                         t -> t.refresh(response.getAccessToken(), response.getRefreshToken(), expiresAt),
                         () -> tokens.save(new IntegrationToken(
-                                professional.getTenantId(), professionalId, PROVIDER,
+                                tenantId, professionalId, PROVIDER,
                                 response.getAccessToken(), response.getRefreshToken(),
                                 expiresAt, String.join(" ", SCOPES)))
                 );

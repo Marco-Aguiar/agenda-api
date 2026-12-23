@@ -44,6 +44,7 @@ public class Professional {
     }
 
     public UUID getId() { return id; }
+    public UUID getTenantId() { return tenantId; }
     public UUID getUserId() { return userId; }
     public String getDisplayName() { return displayName; }
     public int getBufferMin() { return bufferMin; }
