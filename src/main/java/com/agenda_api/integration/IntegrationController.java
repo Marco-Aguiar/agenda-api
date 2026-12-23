@@ -30,15 +30,17 @@ public class IntegrationController {
         this.professionals = professionals;
     }
 
-    /** Inicia o fluxo OAuth. Profissional autenticado clica em "Conectar Google Agenda". */
+    /** Inicia o fluxo OAuth. Retorna a URL do Google para o frontend redirecionar. */
     @GetMapping("/connect")
-    public void connect(jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+    public ConnectUrl connect() {
         AuthPrincipal p = CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Professional professional = professionals.findByUserId(p.subjectId())
                 .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
         String url = googleCalendarService.buildAuthUrl(professional.getTenantId(), professional.getId());
-        response.sendRedirect(url);
+        return new ConnectUrl(url);
     }
+
+    public record ConnectUrl(String url) {}
 
     /** Callback do Google após o profissional autorizar. */
     @GetMapping("/callback")
