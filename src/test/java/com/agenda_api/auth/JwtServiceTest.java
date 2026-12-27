@@ -65,6 +65,13 @@ class JwtServiceTest {
     }
 
     @Test
+    void segredoPadraoDeDesenvolvimentoEhRecusado() {
+        assertThrows(IllegalStateException.class,
+                () -> service("dev-only-secret-change-me-in-production-please", NOW));
+        assertThrows(IllegalStateException.class, () -> service("", NOW));
+    }
+
+    @Test
     void segredoCurtoEhRecusado() {
         assertThrows(IllegalStateException.class, () -> service("curto", NOW));
     }

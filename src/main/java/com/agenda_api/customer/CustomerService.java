@@ -10,6 +10,7 @@ import com.agenda_api.common.error.ApiException;
 import com.agenda_api.common.tenant.TenantContext;
 import com.agenda_api.notification.MessageTemplates;
 import com.agenda_api.notification.NotificationService;
+import com.agenda_api.notification.WhatsAppTemplateConfig;
 import com.agenda_api.professional.ProfessionalService;
 import com.agenda_api.tenant.TenantService;
 import org.springframework.data.domain.PageRequest;
@@ -71,7 +72,9 @@ public class CustomerService {
         Customer c = visible(id);
         if (isBlocked(id)) throw ApiException.conflict("Este cliente já está bloqueado");
         blocks.saveAndFlush(new CustomerBlock(TenantContext.require(), id, me.subjectId()));
-        notifications.toCustomer(id, "CUSTOMER_BLOCKED", null, MessageTemplates.blocked(tenants.current().getName()));
+        String business = tenants.current().getName();
+        notifications.toCustomerTemplate(id, "CUSTOMER_BLOCKED", null, MessageTemplates.blocked(business),
+                WhatsAppTemplateConfig.CUSTOMER_BLOCKED, List.of(business));
         return toResponse(c, true);
     }
 

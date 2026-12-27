@@ -28,26 +28,34 @@ public class BotWebhookService {
     private final TenantLookup lookup;
     private final BotService bot;
     private final WhatsAppClient whatsApp;
+    private final WhatsAppMessageDeduplicator deduplicator;
     private final String verifyToken;
     private final String appSecret;
 
     public BotWebhookService(TenantLookup lookup, BotService bot, WhatsAppClient whatsApp,
+                             WhatsAppMessageDeduplicator deduplicator,
                              @Value("${agenda.whatsapp.verify-token:}") String verifyToken,
                              @Value("${agenda.whatsapp.app-secret:}") String appSecret) {
         this.lookup = lookup;
         this.bot = bot;
         this.whatsApp = whatsApp;
+        this.deduplicator = deduplicator;
         this.verifyToken = verifyToken;
         this.appSecret = appSecret;
     }
 
     /** Verificação inicial do webhook (GET) pela Meta. */
     public boolean verify(String mode, String token) {
-        return "subscribe".equals(mode) && !verifyToken.isBlank() && verifyToken.equals(token);
+        return "subscribe".equals(mode)
+                && !verifyToken.isBlank()
+                && token != null
+                && MessageDigest.isEqual(
+                verifyToken.getBytes(StandardCharsets.UTF_8),
+                token.getBytes(StandardCharsets.UTF_8));
     }
 
     public void process(String rawBody, String signatureHeader) {
-        if (!appSecret.isBlank() && !validSignature(appSecret, rawBody, signatureHeader)) {
+        if (appSecret.isBlank() || !validSignature(appSecret, rawBody, signatureHeader)) {
             throw ApiException.forbidden("Assinatura inválida");
         }
         Object root = Json.parse(rawBody);
@@ -58,27 +66,35 @@ public class BotWebhookService {
                 String profileName = text(Json.path(value, "contacts", 0, "profile", "name"));
                 for (Object message : list(Json.path(value, "messages"))) {
                     String from = text(Json.path(message, "from"));
-                    if (from == null || phoneNumberId == null) continue;
+                    String messageId = text(Json.path(message, "id"));
+                    if (from == null || phoneNumberId == null || messageId == null) continue;
+                    if (!deduplicator.claim(messageId)) continue;
+
                     String body = "text".equals(text(Json.path(message, "type"))) ? text(Json.path(message, "text", "body")) : null;
-                    handleOne(phoneNumberId, "+" + from, profileName, body);
+                    boolean processed = handleOne(phoneNumberId, "+" + from, profileName, body);
+                    if (!processed) {
+                        deduplicator.release(messageId);
+                    }
                 }
             }
         }
     }
 
-    private void handleOne(String phoneNumberId, String phone, String profileName, String body) {
+    private boolean handleOne(String phoneNumberId, String phone, String profileName, String body) {
         UUID tenantId = lookup.byWhatsappPhoneId(phoneNumberId).orElse(null);
         if (tenantId == null) {
             log.warn("Mensagem para um número de WhatsApp não cadastrado: {}", phoneNumberId);
-            return;
+            return true;
         }
         TenantContext.set(tenantId);
         try {
             for (String reply : bot.handle(phone, profileName, body == null ? "" : body)) {
                 whatsApp.sendText(phoneNumberId, phone, reply);
             }
+            return true;
         } catch (RuntimeException e) {
-            log.error("Falha ao processar mensagem do WhatsApp de {}", phone, e);
+            log.error("Falha ao processar mensagem do WhatsApp", e);
+            return false;
         } finally {
             TenantContext.clear();
         }

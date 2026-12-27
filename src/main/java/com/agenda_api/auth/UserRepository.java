@@ -8,4 +8,6 @@ import java.util.UUID;
 public interface UserRepository extends JpaRepository<UserAccount, UUID> {
 
     List<UserAccount> findByRoleAndActiveTrue(Role role);
+
+    List<UserAccount> findByRoleOrderByNameAsc(Role role);
 }

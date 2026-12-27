@@ -49,6 +49,9 @@ public class VerificationService {
     @Transactional
     public String reissue(String phone, UUID appointmentId) {
         Instant now = clock.instant();
+        if (codes.countByPhoneAndPurposeAndCreatedAtAfter(phone, BOOKING, now.minus(CODE_TTL)) >= MAX_CODES_PER_WINDOW) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Muitos códigos solicitados. Tente novamente em alguns minutos");
+        }
         codes.consumeAllByAppointmentId(appointmentId, now);
         codes.flush();
         String code = CodeHasher.newCode();

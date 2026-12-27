@@ -3,6 +3,9 @@ package com.agenda_api.integration;
 import com.google.api.client.auth.oauth2.BearerToken;
 import com.google.api.client.auth.oauth2.ClientParametersAuthentication;
 import com.google.api.client.auth.oauth2.Credential;
+import com.google.api.client.auth.oauth2.CredentialRefreshListener;
+import com.google.api.client.auth.oauth2.TokenErrorResponse;
+import com.google.api.client.auth.oauth2.TokenResponse;
 import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
@@ -55,7 +58,9 @@ public class GoogleCalendarClient {
         }
 
         try {
-            Event created = calendar.events().insert(CALENDAR_ID, event).execute();
+            Event created = calendar.events().insert(CALENDAR_ID, event)
+                    .setSendUpdates("none")
+                    .execute();
             return created.getId();
         } catch (IOException e) {
             log.warn("Falha ao criar evento no Google Calendar para profissional {}: {}", professionalId, e.getMessage());
@@ -86,6 +91,25 @@ public class GoogleCalendarClient {
                 .setClientAuthentication(new ClientParametersAuthentication(
                         calendarService.getClientId(),
                         calendarService.getClientSecret()))
+                .addRefreshListener(new CredentialRefreshListener() {
+                    @Override
+                    public void onTokenResponse(Credential credential, TokenResponse tokenResponse) {
+                        Instant expiresAt = credential.getExpirationTimeMilliseconds() != null
+                                ? Instant.ofEpochMilli(credential.getExpirationTimeMilliseconds())
+                                : null;
+                        calendarService.updateRefreshedToken(
+                                professionalId,
+                                credential.getAccessToken(),
+                                credential.getRefreshToken(),
+                                expiresAt);
+                    }
+
+                    @Override
+                    public void onTokenErrorResponse(Credential credential, TokenErrorResponse tokenErrorResponse) {
+                        log.warn("Falha ao renovar token do Google Calendar para profissional {}: {}",
+                                professionalId, tokenErrorResponse.getError());
+                    }
+                })
                 .build();
         credential.setAccessToken(token.getAccessToken());
         credential.setRefreshToken(token.getRefreshToken());

@@ -19,4 +19,18 @@ public final class AppointmentDtos {
                                         String serviceName, int priceCents) {}
 
     public record CancelResult(boolean countedAsAbsence) {}
+
+    /**
+     * Agendamento manual do painel (telefone/balcão). Informe customerId de um cliente
+     * existente ou customerName + customerPhone para localizar/criar pelo celular.
+     * professionalId nulo = qualquer disponível (profissional logado cria só para si).
+     * notifyCustomer nulo = avisar o cliente por WhatsApp.
+     */
+    public record CreateManualAppointmentRequest(UUID customerId, String customerName, String customerPhone,
+                                                 String customerEmail, UUID serviceId, UUID professionalId,
+                                                 Instant startAt, Boolean notifyCustomer) {}
+
+    /** Remarcação pela equipe. professionalId nulo mantém o profissional; anyProfessional libera qualquer um. */
+    public record RescheduleManualAppointmentRequest(Instant startAt, UUID professionalId,
+                                                     Boolean anyProfessional, Boolean notifyCustomer) {}
 }

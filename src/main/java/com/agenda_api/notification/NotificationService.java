@@ -10,6 +10,7 @@ import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.tenant.TenantService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.agenda_api.common.Json;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,10 +36,12 @@ public class NotificationService {
     private final WhatsAppClient whatsApp;
     private final EmailSender email;
     private final Clock clock;
+    private final WhatsAppTemplateConfig templates;
 
     public NotificationService(NotificationRepository notifications, UserRepository users,
                                ProfessionalRepository professionals, CustomerRepository customers,
-                               TenantService tenants, WhatsAppClient whatsApp, EmailSender email, Clock clock) {
+                               TenantService tenants, WhatsAppClient whatsApp, EmailSender email, Clock clock,
+                               WhatsAppTemplateConfig templates) {
         this.notifications = notifications;
         this.users = users;
         this.professionals = professionals;
@@ -47,13 +50,47 @@ public class NotificationService {
         this.whatsApp = whatsApp;
         this.email = email;
         this.clock = clock;
+        this.templates = templates;
     }
 
-    /** Mensagem de WhatsApp para um cliente. */
+    /** Mensagem proativa de WhatsApp para um cliente, sempre por template aprovado. */
     @Transactional
-    public void toCustomer(UUID customerId, String type, UUID appointmentId, String message) {
-        notifications.save(new Notification(TenantContext.require(), type, NotificationChannel.WHATSAPP, appointmentId,
-                customerId, null, message, clock.instant()));
+    public void toCustomerTemplate(UUID customerId, String type, UUID appointmentId, String message,
+                                   String templateKey, List<String> parameters) {
+        notifications.save(new Notification(
+                TenantContext.require(),
+                type,
+                NotificationChannel.WHATSAPP,
+                appointmentId,
+                customerId,
+                null,
+                message,
+                clock.instant(),
+                templates.templateName(templateKey),
+                templates.language(),
+                parametersJson(parameters),
+                false));
+    }
+
+    /**
+     * Código de verificação por template de autenticação aprovado na Meta.
+     * O texto livre fica só como registro interno; o envio usa o template.
+     */
+    @Transactional
+    public void verificationCodeToCustomer(UUID customerId, UUID appointmentId, String code) {
+        notifications.save(new Notification(
+                TenantContext.require(),
+                "VERIFICATION_CODE",
+                NotificationChannel.WHATSAPP,
+                appointmentId,
+                customerId,
+                null,
+                MessageTemplates.verificationCode(code),
+                clock.instant(),
+                templates.templateName(WhatsAppTemplateConfig.VERIFICATION_CODE),
+                templates.language(),
+                parametersJson(List.of(code)),
+                true));
     }
 
     /**
@@ -61,7 +98,8 @@ public class NotificationService {
      * WhatsApp.
      */
     @Transactional
-    public void toStaff(UUID professionalId, UUID appointmentId, String type, String message) {
+    public void toStaffTemplate(UUID professionalId, UUID appointmentId, String type, String message,
+                                String templateKey, List<String> parameters) {
         Map<UUID, UserAccount> recipients = new LinkedHashMap<>();
         professionals.findById(professionalId).flatMap(p -> users.findById(p.getUserId()))
                 .ifPresent(u -> recipients.put(u.getId(), u));
@@ -74,7 +112,9 @@ public class NotificationService {
             batch.add(new Notification(tenantId, type, NotificationChannel.PANEL, appointmentId, null, u.getId(), message, now));
             batch.add(new Notification(tenantId, type, NotificationChannel.EMAIL, appointmentId, null, u.getId(), message, now));
             if (u.getPhone() != null) {
-                batch.add(new Notification(tenantId, type, NotificationChannel.WHATSAPP, appointmentId, null, u.getId(), message, now));
+                batch.add(new Notification(
+                        tenantId, type, NotificationChannel.WHATSAPP, appointmentId, null, u.getId(), message, now,
+                        templates.templateName(templateKey), templates.language(), parametersJson(parameters), false));
             }
         }
         notifications.saveAll(batch);
@@ -115,6 +155,27 @@ public class NotificationService {
                 .ifPresent(n -> n.markRead(clock.instant()));
     }
 
+    private static String parametersJson(List<String> parameters) {
+        List<String> safe = parameters == null ? List.of() : parameters;
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < safe.size(); i++) {
+            if (i > 0) json.append(',');
+            json.append('"').append(Json.escape(safe.get(i) == null ? "" : safe.get(i))).append('"');
+        }
+        return json.append(']').toString();
+    }
+
+    private static List<String> templateParameters(Notification n) {
+        if (n.getTemplateParameters() == null || n.getTemplateParameters().isBlank()) {
+            return List.of();
+        }
+        Object parsed = Json.parse(n.getTemplateParameters());
+        if (!(parsed instanceof List<?> values)) {
+            throw new IllegalStateException("Parâmetros de template inválidos");
+        }
+        return values.stream().map(String::valueOf).toList();
+    }
+
     private void deliver(Notification n) {
         switch (n.getChannel()) {
             case PANEL -> { /* o sino lê direto da tabela */ }
@@ -127,7 +188,18 @@ public class NotificationService {
                         ? customers.findById(n.getRecipientCustomerId()).map(Customer::getPhone).orElse(null)
                         : users.findById(n.getRecipientUserId()).map(UserAccount::getPhone).orElse(null);
                 if (phone == null) throw new IllegalStateException("Destinatário sem celular");
-                whatsApp.sendText(tenants.current().getWhatsappPhoneId(), phone, n.getMessage());
+                String phoneNumberId = tenants.current().getWhatsappPhoneId();
+                if (n.getTemplateName() != null && !n.getTemplateName().isBlank()) {
+                    whatsApp.sendTemplate(
+                            phoneNumberId,
+                            phone,
+                            n.getTemplateName(),
+                            n.getTemplateLanguage(),
+                            templateParameters(n),
+                            n.isTemplateAuthentication());
+                } else {
+                    throw new IllegalStateException("Notificação de WhatsApp sem template: " + n.getType());
+                }
             }
         }
     }

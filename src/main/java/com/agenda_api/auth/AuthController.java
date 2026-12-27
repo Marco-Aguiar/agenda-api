@@ -10,17 +10,21 @@ import com.agenda_api.auth.AuthDtos.ResetPasswordRequest;
 import com.agenda_api.auth.AuthDtos.SignupRequest;
 import com.agenda_api.auth.AuthDtos.SwitchTenantRequest;
 import com.agenda_api.auth.AuthDtos.TokenResponse;
+import com.agenda_api.auth.AuthDtos.UpdateManagerActiveRequest;
 import com.agenda_api.common.error.ApiException;
 import com.agenda_api.common.tenant.TenantContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -70,6 +74,17 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     public ManagerView createManager(@RequestBody CreateManagerRequest request) {
         return service.createManager(request);
+    }
+
+    @GetMapping("/managers")
+    public List<ManagerView> managers() {
+        return service.managers();
+    }
+
+    @PatchMapping("/managers/{id}/active")
+    public ManagerView updateManagerActive(@PathVariable UUID id,
+                                           @RequestBody UpdateManagerActiveRequest request) {
+        return service.updateManagerActive(id, request != null ? request.active() : null);
     }
 
     @PostMapping("/forgot-password")

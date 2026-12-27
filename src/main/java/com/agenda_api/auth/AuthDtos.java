@@ -22,7 +22,9 @@ public final class AuthDtos {
 
     public record CreateManagerRequest(String name, String email, String phone, String password) {}
 
-    public record ManagerView(UUID userId, UUID tenantId, Role role, String name, String email) {}
+    public record ManagerView(UUID userId, UUID tenantId, Role role, String name, String email, boolean active) {}
+
+    public record UpdateManagerActiveRequest(Boolean active) {}
 
     public record SwitchTenantRequest(UUID tenantId) {}
 

@@ -1,5 +1,6 @@
 package com.agenda_api.professional;
 
+import com.agenda_api.professional.ProfessionalDtos.CreateOwnProfessionalRequest;
 import com.agenda_api.professional.ProfessionalDtos.CreateProfessionalRequest;
 import com.agenda_api.professional.ProfessionalDtos.ExceptionRequest;
 import com.agenda_api.professional.ProfessionalDtos.ExceptionView;
@@ -37,6 +38,13 @@ public class ProfessionalController {
     @ResponseStatus(HttpStatus.CREATED)
     public ProfessionalView create(@RequestBody CreateProfessionalRequest request) {
         return service.create(request);
+    }
+
+    /** Dono que também atende cria o próprio perfil profissional usando o mesmo login. */
+    @PostMapping("/me")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProfessionalView createOwn(@RequestBody(required = false) CreateOwnProfessionalRequest request) {
+        return service.createForOwner(request != null ? request.displayName() : null);
     }
 
     @GetMapping

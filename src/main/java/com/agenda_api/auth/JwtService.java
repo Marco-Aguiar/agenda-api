@@ -26,6 +26,10 @@ public class JwtService {
     private final Clock clock;
 
     public JwtService(@Value("${agenda.jwt.secret}") String secret, Clock clock) {
+        if (secret == null || secret.isBlank()
+                || secret.equals("dev-only-secret-change-me-in-production-please")) {
+            throw new IllegalStateException("Defina JWT_SECRET com um valor próprio, longo e aleatório");
+        }
         byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
         if (bytes.length < 32) {
             throw new IllegalStateException("agenda.jwt.secret precisa ter pelo menos 32 caracteres");

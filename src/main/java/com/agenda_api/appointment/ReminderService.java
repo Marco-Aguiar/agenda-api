@@ -5,6 +5,7 @@ import com.agenda_api.notification.MessageTemplates;
 import com.agenda_api.notification.NotificationService;
 import com.agenda_api.notification.ReminderRule;
 import com.agenda_api.notification.ReminderRuleRepository;
+import com.agenda_api.notification.WhatsAppTemplateConfig;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.tenant.Tenant;
 import com.agenda_api.tenant.TenantService;
@@ -15,6 +16,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 
 /** Enfileira os lembretes que já estão na hora, conforme as regras do dono (minutos antes do atendimento). */
 @Service
@@ -54,9 +56,12 @@ public class ReminderService {
                 String type = "REMINDER_" + rule.getMinutesBefore();
                 if (notifications.alreadyQueued(a.getId(), type)) continue;
                 String professional = professionals.findById(a.getProfessionalId()).map(p -> p.getDisplayName()).orElse("");
-                notifications.toCustomer(a.getCustomerId(), type, a.getId(), MessageTemplates.reminder(tenant.getName(),
-                        catalog.require(a.getServiceId()).getName(), professional,
-                        MessageTemplates.when(a.getStartAt(), zone)));
+                String serviceName = catalog.require(a.getServiceId()).getName();
+                String when = MessageTemplates.when(a.getStartAt(), zone);
+                notifications.toCustomerTemplate(a.getCustomerId(), type, a.getId(),
+                        MessageTemplates.reminder(tenant.getName(), serviceName, professional, when),
+                        WhatsAppTemplateConfig.BOOKING_REMINDER,
+                        List.of(tenant.getName(), serviceName, professional, when));
                 queued++;
             }
         }

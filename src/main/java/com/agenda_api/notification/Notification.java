@@ -46,6 +46,18 @@ public class Notification {
 
     private String message;
 
+    @Column(name = "template_name")
+    private String templateName;
+
+    @Column(name = "template_language")
+    private String templateLanguage;
+
+    @Column(name = "template_parameters", columnDefinition = "jsonb")
+    private String templateParameters;
+
+    @Column(name = "template_authentication", nullable = false)
+    private boolean templateAuthentication;
+
     @Column(name = "scheduled_for", nullable = false)
     private Instant scheduledFor;
 
@@ -65,6 +77,14 @@ public class Notification {
 
     public Notification(UUID tenantId, String type, NotificationChannel channel, UUID appointmentId,
                         UUID recipientCustomerId, UUID recipientUserId, String message, Instant scheduledFor) {
+        this(tenantId, type, channel, appointmentId, recipientCustomerId, recipientUserId,
+                message, scheduledFor, null, null, null, false);
+    }
+
+    public Notification(UUID tenantId, String type, NotificationChannel channel, UUID appointmentId,
+                        UUID recipientCustomerId, UUID recipientUserId, String message, Instant scheduledFor,
+                        String templateName, String templateLanguage, String templateParameters,
+                        boolean templateAuthentication) {
         this.tenantId = tenantId;
         this.type = type;
         this.channel = channel;
@@ -73,6 +93,10 @@ public class Notification {
         this.recipientUserId = recipientUserId;
         this.message = message;
         this.scheduledFor = scheduledFor;
+        this.templateName = templateName;
+        this.templateLanguage = templateLanguage;
+        this.templateParameters = templateParameters;
+        this.templateAuthentication = templateAuthentication;
     }
 
     public UUID getId() { return id; }
@@ -83,6 +107,10 @@ public class Notification {
     public UUID getRecipientCustomerId() { return recipientCustomerId; }
     public UUID getRecipientUserId() { return recipientUserId; }
     public String getMessage() { return message; }
+    public String getTemplateName() { return templateName; }
+    public String getTemplateLanguage() { return templateLanguage; }
+    public String getTemplateParameters() { return templateParameters; }
+    public boolean isTemplateAuthentication() { return templateAuthentication; }
     public int getAttempts() { return attempts; }
     public Instant getReadAt() { return readAt; }
     public Instant getCreatedAt() { return createdAt; }

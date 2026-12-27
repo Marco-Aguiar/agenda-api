@@ -27,6 +27,7 @@ public class GoogleCalendarService {
 
     private final IntegrationTokenRepository tokens;
     private final ProfessionalRepository professionals;
+    private final GoogleOAuthStateStore stateStore;
     private final GoogleAuthorizationCodeFlow flow;
     private final String redirectUri;
     private final String clientId;
@@ -34,11 +35,13 @@ public class GoogleCalendarService {
 
     public GoogleCalendarService(IntegrationTokenRepository tokens,
                                  ProfessionalRepository professionals,
+                                 GoogleOAuthStateStore stateStore,
                                  @Value("${agenda.google.client-id}") String clientId,
                                  @Value("${agenda.google.client-secret}") String clientSecret,
                                  @Value("${agenda.google.redirect-uri}") String redirectUri) {
         this.tokens = tokens;
         this.professionals = professionals;
+        this.stateStore = stateStore;
         this.redirectUri = redirectUri;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
@@ -58,41 +61,70 @@ public class GoogleCalendarService {
         }
     }
 
-    public String buildAuthUrl(UUID tenantId, UUID professionalId) {
+    public String buildAuthUrl(UUID userId, UUID tenantId, UUID professionalId) {
+        String state = stateStore.issue(new GoogleOAuthStateStore.PendingConnection(
+                tenantId, professionalId, userId));
         AuthorizationCodeRequestUrl url = flow.newAuthorizationUrl()
                 .setRedirectUri(redirectUri)
-                .setState(tenantId + ":" + professionalId);
+                .setApprovalPrompt("force")
+                .setState(state);
         return url.build();
     }
 
+    /**
+     * Consome o state antes de abrir a transação do callback.
+     *
+     * Isso permite ao controller definir o TenantContext a partir de um dado
+     * guardado no servidor, nunca de identificadores enviados pelo navegador.
+     * State ausente, expirado, forjado ou reutilizado é rejeitado aqui.
+     */
+    public GoogleOAuthStateStore.PendingConnection resolveCallback(String state) {
+        return stateStore.consume(state)
+                .orElseThrow(() -> ApiException.badRequest("Estado OAuth inválido ou expirado"));
+    }
+
     @Transactional
-    public void handleCallback(String code, String state) {
-        String[] parts = state.split(":");
-        UUID tenantId = UUID.fromString(parts[0]);
-        UUID professionalId = UUID.fromString(parts[1]);
-        Professional professional = professionals.findById(professionalId)
+    public void completeCallback(String code, GoogleOAuthStateStore.PendingConnection pending) {
+        Professional professional = professionals.findById(pending.professionalId())
                 .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
+
+        if (!pending.tenantId().equals(professional.getTenantId())
+                || !pending.userId().equals(professional.getUserId())) {
+            throw ApiException.forbidden("Estado OAuth não pertence a este profissional");
+        }
 
         TokenResponse response;
         try {
             response = flow.newTokenRequest(code).setRedirectUri(redirectUri).execute();
         } catch (IOException e) {
-            throw ApiException.badRequest("Falha ao trocar código por token: " + e.getMessage());
+            throw ApiException.badRequest("Falha ao trocar código por token");
         }
 
         Instant expiresAt = response.getExpiresInSeconds() != null
                 ? Instant.now().plusSeconds(response.getExpiresInSeconds())
                 : null;
 
-        // tenantId already resolved from state above
-        tokens.findByProfessionalIdAndProvider(professionalId, PROVIDER)
+        tokens.findByProfessionalIdAndProvider(pending.professionalId(), PROVIDER)
                 .ifPresentOrElse(
                         t -> t.refresh(response.getAccessToken(), response.getRefreshToken(), expiresAt),
                         () -> tokens.save(new IntegrationToken(
-                                tenantId, professionalId, PROVIDER,
+                                pending.tenantId(), pending.professionalId(), PROVIDER,
                                 response.getAccessToken(), response.getRefreshToken(),
                                 expiresAt, String.join(" ", SCOPES)))
                 );
+    }
+
+    /**
+     * Persiste o access token renovado pela biblioteca do Google.
+     * Sem isso, toda chamada depois da expiração tenta renovar de novo e uma
+     * eventual rotação do refresh token se perde.
+     */
+    @Transactional
+    public void updateRefreshedToken(UUID professionalId, String accessToken,
+                                     String refreshToken, Instant expiresAt) {
+        if (accessToken == null || accessToken.isBlank()) return;
+        tokens.findByProfessionalIdAndProvider(professionalId, PROVIDER)
+                .ifPresent(token -> token.refresh(accessToken, refreshToken, expiresAt));
     }
 
     @Transactional

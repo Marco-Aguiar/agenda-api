@@ -9,12 +9,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.stream.Collectors;
 
 /**
- * WhatsApp Cloud API (Meta). Atenção: mensagens enviadas pelo sistema fora da janela de 24h da conversa
- * (código de verificação, lembretes, aviso de bloqueio) exigem TEMPLATES aprovados pela Meta.
- * Aqui elas saem como texto livre, que só chega se o cliente falou com o número nas últimas 24h.
- * Antes de ir para produção, troque por mensagens de template.
+ * WhatsApp Cloud API (Meta).
+ *
+ * Texto livre serve para responder dentro da janela de 24h. Mensagem iniciada
+ * pelo sistema fora dessa janela deve usar sendTemplate com template aprovado.
  */
 public class CloudWhatsAppClient implements WhatsAppClient {
 
@@ -29,11 +31,59 @@ public class CloudWhatsAppClient implements WhatsAppClient {
 
     @Override
     public void sendText(String phoneNumberId, String toE164, String text) {
+        String body = "{\"messaging_product\":\"whatsapp\",\"to\":\"" + PhoneNumbers.digitsOnly(toE164)
+                + "\",\"type\":\"text\",\"text\":{\"body\":\"" + Json.escape(text) + "\"}}";
+        post(phoneNumberId, body);
+    }
+
+    @Override
+    public void sendTemplate(String phoneNumberId, String toE164, String templateName,
+                             String languageCode, List<String> parameters, boolean authentication) {
+        post(phoneNumberId, templateBody(toE164, templateName, languageCode, parameters, authentication));
+    }
+
+    static String templateBody(String toE164, String templateName, String languageCode,
+                               List<String> parameters, boolean authentication) {
+        if (templateName == null || templateName.isBlank()) {
+            throw new IllegalStateException("Template do WhatsApp não configurado");
+        }
+        if (languageCode == null || languageCode.isBlank()) {
+            throw new IllegalStateException("Idioma do template do WhatsApp não configurado");
+        }
+        List<String> safeParameters = parameters == null ? List.of() : parameters;
+        if (authentication && safeParameters.isEmpty()) {
+            throw new IllegalStateException("Template de autenticação sem código");
+        }
+
+        String bodyParameters = safeParameters.stream()
+                .map(parameter -> "{\"type\":\"text\",\"text\":\"" + Json.escape(parameter) + "\"}")
+                .collect(Collectors.joining(","));
+
+        StringBuilder components = new StringBuilder();
+        if (!safeParameters.isEmpty()) {
+            components.append("{\"type\":\"body\",\"parameters\":[")
+                    .append(bodyParameters)
+                    .append("]}");
+        }
+        if (authentication) {
+            if (!components.isEmpty()) components.append(',');
+            components.append("{\"type\":\"button\",\"sub_type\":\"url\",\"index\":\"0\",")
+                    .append("\"parameters\":[{\"type\":\"text\",\"text\":\"")
+                    .append(Json.escape(safeParameters.get(0)))
+                    .append("\"}]}");
+        }
+
+        return "{\"messaging_product\":\"whatsapp\",\"to\":\"" + PhoneNumbers.digitsOnly(toE164)
+                + "\",\"type\":\"template\",\"template\":{\"name\":\"" + Json.escape(templateName)
+                + "\",\"language\":{\"code\":\"" + Json.escape(languageCode) + "\"}"
+                + (components.isEmpty() ? "" : ",\"components\":[" + components + "]")
+                + "}}";
+    }
+
+    private void post(String phoneNumberId, String body) {
         if (phoneNumberId == null || phoneNumberId.isBlank()) {
             throw new IllegalStateException("Estabelecimento sem 'whatsappPhoneId' configurado");
         }
-        String body = "{\"messaging_product\":\"whatsapp\",\"to\":\"" + PhoneNumbers.digitsOnly(toE164)
-                + "\",\"type\":\"text\",\"text\":{\"body\":\"" + Json.escape(text) + "\"}}";
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("https://graph.facebook.com/" + apiVersion + "/" + phoneNumberId + "/messages"))
                 .timeout(Duration.ofSeconds(5))

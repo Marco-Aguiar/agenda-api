@@ -139,10 +139,32 @@ public class AuthService {
         try {
             UserAccount user = users.saveAndFlush(new UserAccount(tenantId, Role.MANAGER, r.name().trim(),
                     email, phone, PasswordHasher.hash(r.password())));
-            return new ManagerView(user.getId(), tenantId, Role.MANAGER, user.getName(), user.getEmail());
+            return managerView(user);
         } catch (DataIntegrityViolationException e) {
             throw ApiException.conflict("Este e-mail já está cadastrado");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ManagerView> managers() {
+        CurrentUser.requireRole(Role.OWNER);
+        return users.findByRoleOrderByNameAsc(Role.MANAGER).stream().map(this::managerView).toList();
+    }
+
+    @Transactional
+    public ManagerView updateManagerActive(UUID id, Boolean active) {
+        CurrentUser.requireRole(Role.OWNER);
+        if (active == null) throw ApiException.badRequest("Informe se o gerente deve ficar ativo");
+        UserAccount user = users.findById(id)
+                .filter(u -> u.getRole() == Role.MANAGER)
+                .orElseThrow(() -> ApiException.notFound("Gerente não encontrado"));
+        user.setActive(active);
+        return managerView(users.saveAndFlush(user));
+    }
+
+    private ManagerView managerView(UserAccount user) {
+        return new ManagerView(user.getId(), user.getTenantId(), user.getRole(), user.getName(),
+                user.getEmail(), user.isActive());
     }
 
     /**

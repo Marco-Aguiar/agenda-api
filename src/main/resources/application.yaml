@@ -39,10 +39,10 @@ server:
     min-response-size: 1024
 
 agenda:
-  # Em produção, defina JWT_SECRET com um valor longo e aleatório (32+ caracteres).
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   jwt:
-    secret: ${JWT_SECRET:dev-only-secret-change-me-in-production-please}
+    # Obrigatório: defina JWT_SECRET com um valor próprio, longo e aleatório (32+ caracteres).
+    secret: ${JWT_SECRET:}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
   jobs:
@@ -52,8 +52,20 @@ agenda:
     # Sem token, as mensagens só aparecem no log (modo de desenvolvimento).
     token: ${WHATSAPP_TOKEN:}
     api-version: ${WHATSAPP_API_VERSION:v21.0}
-    verify-token: ${WHATSAPP_VERIFY_TOKEN:dev-verify-token}
+    verify-token: ${WHATSAPP_VERIFY_TOKEN:}
     app-secret: ${WHATSAPP_APP_SECRET:}
+    templates:
+      verification-code: ${WHATSAPP_TEMPLATE_VERIFICATION_CODE:codigo_verificacao}
+      booking-confirmed: ${WHATSAPP_TEMPLATE_BOOKING_CONFIRMED:agendamento_confirmado}
+      booking-reminder: ${WHATSAPP_TEMPLATE_BOOKING_REMINDER:lembrete_agendamento}
+      booking-cancelled-by-staff: ${WHATSAPP_TEMPLATE_BOOKING_CANCELLED_BY_STAFF:agendamento_cancelado_loja}
+      booking-cancelled-by-customer: ${WHATSAPP_TEMPLATE_BOOKING_CANCELLED_BY_CUSTOMER:agendamento_cancelado_cliente}
+      booking-rescheduled: ${WHATSAPP_TEMPLATE_BOOKING_RESCHEDULED:agendamento_remarcado}
+      customer-blocked: ${WHATSAPP_TEMPLATE_CUSTOMER_BLOCKED:cliente_bloqueado}
+      staff-booking-created: ${WHATSAPP_TEMPLATE_STAFF_BOOKING_CREATED:equipe_novo_agendamento}
+      staff-booking-cancelled-by-customer: ${WHATSAPP_TEMPLATE_STAFF_BOOKING_CANCELLED_BY_CUSTOMER:equipe_cancelamento_cliente}
+      staff-booking-rescheduled: ${WHATSAPP_TEMPLATE_STAFF_BOOKING_RESCHEDULED:equipe_remarcacao_cliente}
+      language: ${WHATSAPP_TEMPLATE_LANGUAGE:pt_BR}
   mail:
     # Remetente padrão nos e-mails enviados pelo sistema.
     from: ${MAIL_FROM:noreply@agenda.app}

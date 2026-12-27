@@ -2,7 +2,9 @@ package com.agenda_api.appointment;
 
 import com.agenda_api.appointment.AppointmentDtos.AppointmentView;
 import com.agenda_api.appointment.AppointmentDtos.CancelResult;
+import com.agenda_api.appointment.AppointmentDtos.CreateManualAppointmentRequest;
 import com.agenda_api.appointment.AppointmentDtos.PublicAppointmentView;
+import com.agenda_api.appointment.AppointmentDtos.RescheduleManualAppointmentRequest;
 import com.agenda_api.auth.CurrentUser;
 import com.agenda_api.auth.Role;
 import com.agenda_api.catalog.CatalogService;
@@ -11,6 +13,7 @@ import com.agenda_api.customer.Customer;
 import com.agenda_api.customer.CustomerService;
 import com.agenda_api.notification.MessageTemplates;
 import com.agenda_api.notification.NotificationService;
+import com.agenda_api.notification.WhatsAppTemplateConfig;
 import com.agenda_api.professional.ProfessionalService;
 import com.agenda_api.scheduling.SlotFinder;
 import com.agenda_api.tenant.Tenant;
@@ -83,6 +86,81 @@ public class AppointmentService {
         return views.staff(list);
     }
 
+    /**
+     * Agendamento manual (telefone/balcão): nasce confirmado, sem código.
+     * Profissional logado só cria para si; dono/gerente para qualquer um.
+     */
+    @Transactional
+    public AppointmentView createManual(CreateManualAppointmentRequest r) {
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
+        if (r == null || r.serviceId() == null || r.startAt() == null) {
+            throw ApiException.badRequest("Informe serviço e horário");
+        }
+        UUID professionalId = staffProfessionalTarget(r.professionalId());
+        Customer customer = manualCustomer(r);
+        boolean notifyCustomer = r.notifyCustomer() == null || r.notifyCustomer();
+        Appointment created = booking.placeConfirmedByStaff(customer, r.serviceId(), professionalId,
+                r.startAt(), null, notifyCustomer);
+        return view(created);
+    }
+
+    /** Remarcação pela equipe: não conta como falta e o novo agendamento nasce com origem PANEL. */
+    @Transactional
+    public AppointmentView rescheduleByStaff(UUID id, RescheduleManualAppointmentRequest r) {
+        Appointment old = staffOwned(id);
+        if (r == null || r.startAt() == null) throw ApiException.badRequest("Informe o novo horário");
+        if (old.getStatus() != AppointmentStatus.CONFIRMED) {
+            throw ApiException.conflict("Só agendamentos confirmados podem ser remarcados");
+        }
+        boolean anyProfessional = Boolean.TRUE.equals(r.anyProfessional());
+        UUID professionalId = anyProfessional ? null
+                : staffProfessionalTarget(r.professionalId() != null ? r.professionalId() : old.getProfessionalId());
+        Customer customer = customers.require(old.getCustomerId());
+        boolean notifyCustomer = r.notifyCustomer() == null || r.notifyCustomer();
+
+        old.markRescheduled(clock.instant(), false);
+        appointments.saveAndFlush(old); // libera o horário antigo antes de procurar o novo
+        Appointment created = booking.placeConfirmedByStaff(customer, old.getServiceId(), professionalId,
+                r.startAt(), old.getId(), false);
+
+        Tenant tenant = tenants.current();
+        ZoneId zone = ZoneId.of(tenant.getTimezone());
+        String serviceName = catalog.require(old.getServiceId()).getName();
+        String fromWhen = MessageTemplates.when(old.getStartAt(), zone);
+        String toWhen = MessageTemplates.when(created.getStartAt(), zone);
+        notifications.toStaffTemplate(created.getProfessionalId(), created.getId(), "BOOKING_RESCHEDULED",
+                MessageTemplates.staffRescheduledByCustomer(customer.getName(), serviceName, fromWhen, toWhen),
+                WhatsAppTemplateConfig.STAFF_BOOKING_RESCHEDULED,
+                List.of(customer.getName(), serviceName, fromWhen, toWhen));
+        if (notifyCustomer) {
+            notifications.toCustomerTemplate(customer.getId(), "BOOKING_RESCHEDULED", created.getId(),
+                    MessageTemplates.customerRescheduled(serviceName, fromWhen, toWhen),
+                    WhatsAppTemplateConfig.BOOKING_RESCHEDULED,
+                    List.of(serviceName, fromWhen, toWhen));
+        }
+        googleCalendar.cancelEvent(old.getProfessionalId(), old.getGoogleEventId());
+        return view(created);
+    }
+
+    private Customer manualCustomer(CreateManualAppointmentRequest r) {
+        if (r.customerId() != null) return customers.require(r.customerId());
+        if (r.customerName() == null || r.customerName().isBlank()
+                || r.customerPhone() == null || r.customerPhone().isBlank()) {
+            throw ApiException.badRequest("Informe o cliente ou nome e celular");
+        }
+        return customers.findOrCreate(r.customerName().trim(), r.customerEmail(), r.customerPhone());
+    }
+
+    /** Profissional logado só agenda para si; dono/gerente escolhem qualquer um (ou qualquer disponível). */
+    private UUID staffProfessionalTarget(UUID requested) {
+        UUID own = professionalService.currentProfessionalId();
+        if (own == null) return requested;
+        if (requested != null && !requested.equals(own)) {
+            throw ApiException.forbidden("Você só pode agendar para si mesmo");
+        }
+        return own;
+    }
+
     @Transactional
     public AppointmentView complete(UUID id) {
         Appointment a = staffOwned(id);
@@ -114,9 +192,13 @@ public class AppointmentService {
         List<String> suggestions = availability
                 .search(a.getServiceId(), a.getProfessionalId(), a.getStartAt().plus(Duration.ofMinutes(1)))
                 .suggestions().stream().map(s -> MessageTemplates.when(s.start(), zone)).toList();
-        notifications.toCustomer(a.getCustomerId(), "BOOKING_CANCELLED_BY_STAFF", a.getId(),
-                MessageTemplates.cancelledByStaff(tenant.getName(), catalog.require(a.getServiceId()).getName(),
-                        MessageTemplates.when(a.getStartAt(), zone), suggestions));
+        String serviceName = catalog.require(a.getServiceId()).getName();
+        String when = MessageTemplates.when(a.getStartAt(), zone);
+        notifications.toCustomerTemplate(a.getCustomerId(), "BOOKING_CANCELLED_BY_STAFF", a.getId(),
+                MessageTemplates.cancelledByStaff(tenant.getName(), serviceName, when, suggestions),
+                WhatsAppTemplateConfig.BOOKING_CANCELLED_BY_STAFF,
+                List.of(tenant.getName(), serviceName, when,
+                        suggestions.isEmpty() ? "sem horários sugeridos" : String.join(", ", suggestions)));
         googleCalendar.cancelEvent(a.getProfessionalId(), a.getGoogleEventId());
         return view(a);
     }
@@ -144,10 +226,15 @@ public class AppointmentService {
         Customer customer = customers.require(customerId);
         String serviceName = catalog.require(a.getServiceId()).getName();
         String when = MessageTemplates.when(a.getStartAt(), zone);
-        notifications.toStaff(a.getProfessionalId(), a.getId(), "BOOKING_CANCELLED_BY_CUSTOMER",
-                MessageTemplates.staffCancelledByCustomer(customer.getName(), serviceName, when, late));
-        notifications.toCustomer(customerId, "BOOKING_CANCELLED_BY_CUSTOMER", a.getId(),
-                MessageTemplates.customerCancelledOwn(serviceName, when));
+        notifications.toStaffTemplate(a.getProfessionalId(), a.getId(), "BOOKING_CANCELLED_BY_CUSTOMER",
+                MessageTemplates.staffCancelledByCustomer(customer.getName(), serviceName, when, late),
+                WhatsAppTemplateConfig.STAFF_BOOKING_CANCELLED_BY_CUSTOMER,
+                List.of(customer.getName(), serviceName, when,
+                        late ? "fora da antecedência mínima" : "dentro da antecedência mínima"));
+        notifications.toCustomerTemplate(customerId, "BOOKING_CANCELLED_BY_CUSTOMER", a.getId(),
+                MessageTemplates.customerCancelledOwn(serviceName, when),
+                WhatsAppTemplateConfig.BOOKING_CANCELLED_BY_CUSTOMER,
+                List.of(serviceName, when));
         googleCalendar.cancelEvent(a.getProfessionalId(), a.getGoogleEventId());
         return new CancelResult(late);
     }
@@ -180,10 +267,14 @@ public class AppointmentService {
         String serviceName = catalog.require(old.getServiceId()).getName();
         String fromWhen = MessageTemplates.when(old.getStartAt(), zone);
         String toWhen = MessageTemplates.when(created.getStartAt(), zone);
-        notifications.toStaff(created.getProfessionalId(), created.getId(), "BOOKING_RESCHEDULED",
-                MessageTemplates.staffRescheduledByCustomer(customer.getName(), serviceName, fromWhen, toWhen));
-        notifications.toCustomer(customerId, "BOOKING_RESCHEDULED", created.getId(),
-                MessageTemplates.customerRescheduled(serviceName, fromWhen, toWhen));
+        notifications.toStaffTemplate(created.getProfessionalId(), created.getId(), "BOOKING_RESCHEDULED",
+                MessageTemplates.staffRescheduledByCustomer(customer.getName(), serviceName, fromWhen, toWhen),
+                WhatsAppTemplateConfig.STAFF_BOOKING_RESCHEDULED,
+                List.of(customer.getName(), serviceName, fromWhen, toWhen));
+        notifications.toCustomerTemplate(customerId, "BOOKING_RESCHEDULED", created.getId(),
+                MessageTemplates.customerRescheduled(serviceName, fromWhen, toWhen),
+                WhatsAppTemplateConfig.BOOKING_RESCHEDULED,
+                List.of(serviceName, fromWhen, toWhen));
         googleCalendar.cancelEvent(old.getProfessionalId(), old.getGoogleEventId());
         return views.customer(List.of(created)).get(0);
     }

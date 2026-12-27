@@ -1,9 +1,14 @@
 package com.agenda_api.appointment;
 
 import com.agenda_api.appointment.AppointmentDtos.AppointmentView;
+import com.agenda_api.appointment.AppointmentDtos.CreateManualAppointmentRequest;
+import com.agenda_api.appointment.AppointmentDtos.RescheduleManualAppointmentRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,6 +33,19 @@ public class AppointmentController {
     public List<AppointmentView> agenda(@RequestParam String from, @RequestParam String to,
                                         @RequestParam(required = false) UUID professionalId) {
         return service.agenda(LocalDate.parse(from), LocalDate.parse(to), professionalId);
+    }
+
+    /** Cliente de telefone/balcão: nasce confirmado, sem código de verificação. */
+    @PostMapping("/manual")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AppointmentView createManual(@RequestBody CreateManualAppointmentRequest request) {
+        return service.createManual(request);
+    }
+
+    @PostMapping("/{id}/reschedule")
+    public AppointmentView rescheduleManual(@PathVariable UUID id,
+                                            @RequestBody RescheduleManualAppointmentRequest request) {
+        return service.rescheduleByStaff(id, request);
     }
 
     @PostMapping("/{id}/complete")

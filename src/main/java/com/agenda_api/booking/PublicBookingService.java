@@ -155,7 +155,7 @@ public class PublicBookingService {
 
     @Transactional
     public PublicAppointmentView reschedule(UUID customerId, UUID id,
-                                          PublicDtos.RescheduleRequest r) {
+                                            PublicDtos.RescheduleRequest r) {
         Tenant t = tenants.current();
         return appointmentService.reschedule(
                 customerId,

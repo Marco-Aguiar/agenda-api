@@ -9,6 +9,7 @@ import com.agenda_api.customer.Customer;
 import com.agenda_api.customer.CustomerService;
 import com.agenda_api.notification.MessageTemplates;
 import com.agenda_api.notification.NotificationService;
+import com.agenda_api.notification.WhatsAppTemplateConfig;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.professional.ServiceOffer;
@@ -23,6 +24,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -75,7 +77,7 @@ public class BookingService {
         Appointment held = place(customer, itemId, preferredProfessionalId, start, AppointmentSource.LINK, true, null);
 
         String code = verification.issue(normalizedPhone, held.getId(), VerificationService.BOOKING);
-        notifications.toCustomer(customer.getId(), "VERIFICATION_CODE", held.getId(), MessageTemplates.verificationCode(code));
+        notifications.verificationCodeToCustomer(customer.getId(), held.getId(), code);
         return new HoldResult(held.getId(), held.getProfessionalId(), held.getStartAt(), held.getHoldExpiresAt());
     }
 
@@ -86,7 +88,7 @@ public class BookingService {
         Appointment a = place(customer, itemId, preferredProfessionalId, start, AppointmentSource.LINK, false, null);
         a.confirm(clock.instant());
         appointments.saveAndFlush(a);
-        notifyStaffOfNewBooking(a, customer);
+        notifyNewBooking(a, customer, true, true);
         return a;
     }
 
@@ -109,7 +111,7 @@ public class BookingService {
         a.confirm(now);
         customer.markPhoneVerified(now);
         appointments.saveAndFlush(a);
-        notifyStaffOfNewBooking(a, customer);
+        notifyNewBooking(a, customer, true, true);
         return a;
     }
 
@@ -124,7 +126,7 @@ public class BookingService {
         }
         Customer customer = customers.require(a.getCustomerId());
         String code = verification.reissue(customer.getPhone(), appointmentId);
-        notifications.toCustomer(customer.getId(), "VERIFICATION_CODE", appointmentId, MessageTemplates.verificationCode(code));
+        notifications.verificationCodeToCustomer(customer.getId(), appointmentId, code);
     }
 
     /** Link público, área do cliente: envia um código para o celular, se ele já for cliente. Sempre responde igual. */
@@ -134,7 +136,7 @@ public class BookingService {
         Customer customer = customers.findByPhone(normalized);
         if (customer == null) return; // não revela se o número existe
         String code = verification.issue(normalized, null, VerificationService.ACCESS);
-        notifications.toCustomer(customer.getId(), "VERIFICATION_CODE", null, MessageTemplates.verificationCode(code));
+        notifications.verificationCodeToCustomer(customer.getId(), null, code);
     }
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -150,18 +152,53 @@ public class BookingService {
     @Transactional
     public Appointment placeConfirmed(Customer customer, UUID itemId, UUID preferredProfessionalId, Instant start,
                                       AppointmentSource source, UUID rescheduledFrom) {
-        Appointment a = place(customer, itemId, preferredProfessionalId, start, source, false, rescheduledFrom);
-        if (rescheduledFrom == null) notifyStaffOfNewBooking(a, customer);
+        return placeConfirmed(customer, itemId, preferredProfessionalId, start, source, rescheduledFrom,
+                true, true, true);
+    }
+
+    /**
+     * Painel: a equipe cria/remarca para cliente de telefone ou balcão.
+     * Não exige código, não barra cliente bloqueado nem o teto de agendamentos
+     * ativos (decisão consciente da equipe), mas respeita grade, janela de
+     * trabalho e conflito de horário como qualquer outro canal.
+     */
+    @Transactional
+    public Appointment placeConfirmedByStaff(Customer customer, UUID itemId, UUID preferredProfessionalId,
+                                             Instant start, UUID rescheduledFrom, boolean notifyCustomer) {
+        return placeConfirmed(customer, itemId, preferredProfessionalId, start, AppointmentSource.PANEL,
+                rescheduledFrom, false, notifyCustomer, false);
+    }
+
+    private Appointment placeConfirmed(Customer customer, UUID itemId, UUID preferredProfessionalId, Instant start,
+                                       AppointmentSource source, UUID rescheduledFrom,
+                                       boolean notifyStaff, boolean notifyCustomer,
+                                       boolean enforceCustomerLimits) {
+        Appointment a = place(customer, itemId, preferredProfessionalId, start, source, false, rescheduledFrom,
+                enforceCustomerLimits);
+        if (rescheduledFrom == null) {
+            notifyNewBooking(a, customer, notifyStaff, notifyCustomer);
+        } else {
+            // A remarcação já avisa cliente e equipe no AppointmentService,
+            // mas o novo horário também precisa nascer no Google Agenda.
+            syncGoogleEvent(a, customer);
+        }
         return a;
     }
 
     private Appointment place(Customer customer, UUID itemId, UUID preferredProfessionalId, Instant start,
                               AppointmentSource source, boolean hold, UUID rescheduledFrom) {
+        return place(customer, itemId, preferredProfessionalId, start, source, hold, rescheduledFrom, true);
+    }
+
+    private Appointment place(Customer customer, UUID itemId, UUID preferredProfessionalId, Instant start,
+                              AppointmentSource source, boolean hold, UUID rescheduledFrom,
+                              boolean enforceCustomerLimits) {
         Instant now = clock.instant();
-        if (customers.isBlocked(customer.getId())) {
+        if (enforceCustomerLimits && customers.isBlocked(customer.getId())) {
             throw ApiException.forbidden("Você está bloqueado neste estabelecimento. Procure o atendimento presencial");
         }
-        if (appointments.countActiveByCustomer(customer.getId(), now) >= MAX_ACTIVE_APPOINTMENTS) {
+        if (enforceCustomerLimits
+                && appointments.countActiveByCustomer(customer.getId(), now) >= MAX_ACTIVE_APPOINTMENTS) {
             throw ApiException.conflict("Você já tem " + MAX_ACTIVE_APPOINTMENTS + " agendamentos ativos");
         }
         appointments.deleteExpiredHolds(now); // libera horários de reservas vencidas
@@ -190,29 +227,49 @@ public class BookingService {
         }
     }
 
-    private void notifyStaffOfNewBooking(Appointment a, Customer customer) {
+    private void notifyNewBooking(Appointment a, Customer customer, boolean notifyStaff, boolean notifyCustomer) {
         Tenant tenant = tenants.current();
         String serviceName = catalog.require(a.getServiceId()).getName();
         String when = MessageTemplates.when(a.getStartAt(), ZoneId.of(tenant.getTimezone()));
         Professional professional = professionals.findById(a.getProfessionalId()).orElse(null);
         String professionalName = professional != null ? professional.getDisplayName() : "profissional";
 
-        notifications.toStaff(a.getProfessionalId(), a.getId(), "BOOKING_CREATED",
-                MessageTemplates.staffNewBooking(customer.getName(), serviceName, when));
-        notifications.toCustomer(customer.getId(), "BOOKING_CONFIRMED", a.getId(),
-                MessageTemplates.bookingConfirmed(tenant.getName(), serviceName, professionalName, when));
+        if (notifyStaff) {
+            notifications.toStaffTemplate(a.getProfessionalId(), a.getId(), "BOOKING_CREATED",
+                    MessageTemplates.staffNewBooking(customer.getName(), serviceName, when),
+                    WhatsAppTemplateConfig.STAFF_BOOKING_CREATED,
+                    List.of(customer.getName(), serviceName, when));
+        }
+        if (notifyCustomer) {
+            notifications.toCustomerTemplate(customer.getId(), "BOOKING_CONFIRMED", a.getId(),
+                    MessageTemplates.bookingConfirmed(tenant.getName(), serviceName, professionalName, when),
+                    WhatsAppTemplateConfig.BOOKING_CONFIRMED,
+                    List.of(tenant.getName(), serviceName, professionalName, when));
+        }
 
-        if (professional != null) {
-            String eventId = googleCalendar.createEvent(
-                    a.getProfessionalId(),
-                    serviceName + " — " + customer.getName(),
-                    "Cliente: " + customer.getName() + "\nTelefone: " + customer.getPhone(),
-                    a.getStartAt(), a.getEndAt(), tenant.getTimezone(),
-                    customer.getName(), customer.getEmail());
-            if (eventId != null) {
-                a.setGoogleEventId(eventId);
-                appointments.save(a);
-            }
+        syncGoogleEvent(a, customer, tenant, serviceName, professional);
+    }
+
+    private void syncGoogleEvent(Appointment a, Customer customer) {
+        Tenant tenant = tenants.current();
+        String serviceName = catalog.require(a.getServiceId()).getName();
+        Professional professional = professionals.findById(a.getProfessionalId()).orElse(null);
+        syncGoogleEvent(a, customer, tenant, serviceName, professional);
+    }
+
+    private void syncGoogleEvent(Appointment a, Customer customer, Tenant tenant,
+                                 String serviceName, Professional professional) {
+        if (professional == null) return;
+
+        String eventId = googleCalendar.createEvent(
+                a.getProfessionalId(),
+                serviceName + " — " + customer.getName(),
+                "Cliente: " + customer.getName() + "\nTelefone: " + customer.getPhone(),
+                a.getStartAt(), a.getEndAt(), tenant.getTimezone(),
+                customer.getName(), customer.getEmail());
+        if (eventId != null) {
+            a.setGoogleEventId(eventId);
+            appointments.save(a);
         }
     }
 }

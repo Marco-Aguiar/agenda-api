@@ -12,6 +12,9 @@ public final class ProfessionalDtos {
     /** O dono cria o profissional com e-mail e senha iniciais de acesso. */
     public record CreateProfessionalRequest(String displayName, String email, String phone, String password) {}
 
+    /** Dono que também atende: cria o próprio perfil profissional, sem segundo login. Nome é opcional. */
+    public record CreateOwnProfessionalRequest(String displayName) {}
+
     /** Campos nulos não são alterados. active só pode ser alterado pelo dono. */
     public record UpdateProfessionalRequest(String displayName, Integer bufferMin, Integer slotStepMin, Boolean active) {}
 

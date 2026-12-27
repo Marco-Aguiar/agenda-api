@@ -88,6 +88,32 @@ public class ProfessionalService {
         }
     }
 
+    /**
+     * Dono que também atende: vincula um perfil profissional ao próprio usuário,
+     * sem segundo e-mail/senha. Idempotente: se já existe, devolve o existente
+     * (reativando o perfil, sem mexer no acesso de dono).
+     */
+    @Transactional
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
+    public ProfessionalView createForOwner(String displayName) {
+        AuthPrincipal me = CurrentUser.requireRole(Role.OWNER);
+        UserAccount owner = users.findById(me.subjectId())
+                .orElseThrow(() -> ApiException.unauthorized("Usuário não encontrado"));
+        Optional<Professional> existing = professionals.findByUserId(owner.getId());
+        if (existing.isPresent()) {
+            Professional p = existing.get();
+            if (!p.isActive()) {
+                p.setActive(true);
+                professionals.saveAndFlush(p);
+            }
+            return view(p, owner.getEmail());
+        }
+        String name = displayName == null || displayName.isBlank() ? owner.getName() : displayName.trim();
+        Professional p = professionals.saveAndFlush(
+                new Professional(TenantContext.require(), owner.getId(), name));
+        return view(p, owner.getEmail());
+    }
+
     /** O dono vê toda a equipe; o profissional vê só a si mesmo. */
     @Transactional(readOnly = true)
     public List<ProfessionalView> list() {
@@ -122,6 +148,14 @@ public class ProfessionalService {
         if (r.active() != null) {
             CurrentUser.requireRole(Role.OWNER);
             p.setActive(r.active());
+            // Desativar o profissional também revoga o login dele. O dono que também
+            // atende mantém o acesso de dono mesmo com o perfil profissional inativo.
+            users.findById(p.getUserId())
+                    .filter(user -> user.getRole() == Role.PROFESSIONAL)
+                    .ifPresent(user -> {
+                        user.setActive(r.active());
+                        users.saveAndFlush(user);
+                    });
         }
         return view(professionals.saveAndFlush(p), null);
     }
