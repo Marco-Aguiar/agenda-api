@@ -8,6 +8,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -52,6 +54,7 @@ public class Notification {
     @Column(name = "template_language")
     private String templateLanguage;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "template_parameters", columnDefinition = "jsonb")
     private String templateParameters;
 

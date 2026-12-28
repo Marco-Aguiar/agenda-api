@@ -3,6 +3,7 @@ package com.agenda_api.notification;
 import com.agenda_api.auth.Role;
 import com.agenda_api.auth.UserAccount;
 import com.agenda_api.auth.UserRepository;
+import com.agenda_api.common.Json;
 import com.agenda_api.common.tenant.TenantContext;
 import com.agenda_api.customer.Customer;
 import com.agenda_api.customer.CustomerRepository;
@@ -10,7 +11,6 @@ import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.tenant.TenantService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import com.agenda_api.common.Json;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -180,13 +180,21 @@ public class NotificationService {
         switch (n.getChannel()) {
             case PANEL -> { /* o sino lê direto da tabela */ }
             case EMAIL -> {
+                if (n.getRecipientUserId() == null) {
+                    throw new IllegalStateException("Notificação de e-mail sem destinatário");
+                }
                 UserAccount user = users.findById(n.getRecipientUserId()).orElseThrow();
                 email.send(user.getEmail(), "Agenda: " + n.getType(), n.getMessage());
             }
             case WHATSAPP -> {
-                String phone = n.getRecipientCustomerId() != null
-                        ? customers.findById(n.getRecipientCustomerId()).map(Customer::getPhone).orElse(null)
-                        : users.findById(n.getRecipientUserId()).map(UserAccount::getPhone).orElse(null);
+                String phone;
+                if (n.getRecipientCustomerId() != null) {
+                    phone = customers.findById(n.getRecipientCustomerId()).map(Customer::getPhone).orElse(null);
+                } else if (n.getRecipientUserId() != null) {
+                    phone = users.findById(n.getRecipientUserId()).map(UserAccount::getPhone).orElse(null);
+                } else {
+                    throw new IllegalStateException("Notificação de WhatsApp sem destinatário");
+                }
                 if (phone == null) throw new IllegalStateException("Destinatário sem celular");
                 String phoneNumberId = tenants.current().getWhatsappPhoneId();
                 if (n.getTemplateName() != null && !n.getTemplateName().isBlank()) {

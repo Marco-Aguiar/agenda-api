@@ -58,12 +58,20 @@ public class AvailabilityService {
         this.clock = clock;
     }
 
+    /** Resultado da busca + motivo legível quando o horário pedido não está disponível. */
+    public record SearchOutcome(SlotFinder.Result result, String unavailableReason) {}
+
+    @Transactional(readOnly = true)
+    public SlotFinder.Result search(UUID itemId, UUID preferredProfessionalId, Instant requested) {
+        return searchDetailed(itemId, preferredProfessionalId, requested).result();
+    }
+
     /**
      * @param preferredProfessionalId profissional escolhido, ou null para "qualquer disponível"
      * @param requested               início desejado
      */
     @Transactional(readOnly = true)
-    public SlotFinder.Result search(UUID itemId, UUID preferredProfessionalId, Instant requested) {
+    public SearchOutcome searchDetailed(UUID itemId, UUID preferredProfessionalId, Instant requested) {
         Tenant tenant = tenants.current();
         List<ProfessionalAgenda> agendas = loadAgendas(tenant, itemId);
         if (agendas.isEmpty()) throw ApiException.conflict("Nenhum profissional atende este serviço no momento");
@@ -71,7 +79,32 @@ public class AvailabilityService {
                 && agendas.stream().noneMatch(a -> a.professionalId().equals(preferredProfessionalId))) {
             throw ApiException.badRequest("Este profissional não realiza o serviço escolhido");
         }
-        return SlotFinder.search(agendas, preferredProfessionalId, requested, clock.instant());
+        Instant now = clock.instant();
+        SlotFinder.Result result = SlotFinder.search(agendas, preferredProfessionalId, requested, now);
+        return new SearchOutcome(result, result.available() ? null
+                : reason(agendas, preferredProfessionalId, requested, now));
+    }
+
+    private String reason(List<ProfessionalAgenda> agendas, UUID preferredProfessionalId,
+                          Instant requested, Instant now) {
+        if (requested.isBefore(now.plus(AvailabilityCalculator.MIN_NOTICE))) {
+            return "Horário muito próximo: é preciso pelo menos 1 hora de antecedência";
+        }
+        if (requested.isAfter(now.plus(AvailabilityCalculator.MAX_AHEAD))) {
+            return "Horário muito distante: só é possível agendar com até 30 dias de antecedência";
+        }
+        List<ProfessionalAgenda> relevant = preferredProfessionalId == null ? agendas
+                : agendas.stream().filter(a -> a.professionalId().equals(preferredProfessionalId)).toList();
+        var reasons = relevant.stream()
+                .map(a -> AvailabilityCalculator.reason(a, requested)).toList();
+        if (reasons.contains(AvailabilityCalculator.UnavailableReason.CONFLICT)) {
+            return "Esse horário conflita com outro agendamento";
+        }
+        if (reasons.contains(AvailabilityCalculator.UnavailableReason.OFF_GRID)) {
+            int step = relevant.get(0).slotStepMin();
+            return "Horário fora da grade de atendimentos (inícios a cada " + step + " minutos)";
+        }
+        return "Fora do horário de trabalho do profissional nesse dia";
     }
 
     @Transactional(readOnly = true)

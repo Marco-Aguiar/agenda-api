@@ -93,6 +93,19 @@ public final class AvailabilityCalculator {
         return out;
     }
 
+    public enum UnavailableReason { CONFLICT, OUTSIDE_WORK, OFF_GRID }
+
+    /** Por que {@code start} não é um início válido para este profissional/serviço. */
+    public static UnavailableReason reason(ProfessionalAgenda a, Instant start) {
+        if (!isFree(a, start)) return UnavailableReason.CONFLICT;
+        var local = start.atZone(a.zone());
+        int minute = local.getHour() * 60 + local.getMinute();
+        for (int[] w : workIntervals(a, local.toLocalDate())) {
+            if (minute >= w[0] && minute + a.durationMin() <= w[1]) return UnavailableReason.OFF_GRID;
+        }
+        return UnavailableReason.OUTSIDE_WORK;
+    }
+
     private static boolean isFree(ProfessionalAgenda a, Instant start) {
         Instant end = start.plus(Duration.ofMinutes(a.durationMin() + a.bufferMin()));
         for (BookedPeriod b : a.booked()) {

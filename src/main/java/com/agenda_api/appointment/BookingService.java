@@ -205,8 +205,20 @@ public class BookingService {
         appointments.flush();
 
         CatalogItem item = catalog.requireActive(itemId);
-        SlotFinder.Result result = availability.search(item.getId(), preferredProfessionalId, start);
-        if (!result.available()) throw ApiException.conflict("Horário indisponível");
+        var outcome = availability.searchDetailed(item.getId(), preferredProfessionalId, start);
+        SlotFinder.Result result = outcome.result();
+        if (!result.available()) {
+            String message = outcome.unavailableReason() + ".";
+            if (!result.suggestions().isEmpty()) {
+                var next = result.suggestions().get(0);
+                String professionalName = professionals.findById(next.professionalId())
+                        .map(Professional::getDisplayName).orElse("profissional");
+                message += " Próximo horário livre: "
+                        + MessageTemplates.when(next.start(), ZoneId.of(tenants.current().getTimezone()))
+                        + " com " + professionalName + ".";
+            }
+            throw ApiException.conflict(message);
+        }
 
         UUID professionalId = result.exact().professionalId();
         ServiceOffer offer = availability.offerFor(professionalId, itemId)
