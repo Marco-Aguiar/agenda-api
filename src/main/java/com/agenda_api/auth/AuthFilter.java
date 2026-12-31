@@ -8,32 +8,61 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import org.springframework.beans.factory.annotation.Value;
+
 import java.io.IOException;
+import java.net.URI;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * Lê o token Bearer, define o usuário e o estabelecimento da requisição e limpa tudo ao final.
+ * Lê o token (Bearer ou, na falta dele, o cookie de sessão), define o usuário e o estabelecimento
+ * da requisição e limpa tudo ao final.
  * Rotas públicas aceitam requisições sem token (e usam o token do cliente, se vier).
+ * Sessão por cookie só altera dados se a requisição vier de uma origem nossa (proteção CSRF).
  */
 @Component
 class AuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwt;
     private final UserRepository users;
+    private final RevokedSessions revoked;
+    private final Set<String> trustedOrigins = new HashSet<>();
 
-    AuthFilter(JwtService jwt, UserRepository users) {
+    AuthFilter(JwtService jwt, UserRepository users, RevokedSessions revoked,
+               @Value("${agenda.cors.allowed-origins:http://localhost:5173,http://localhost:3000}") String origins,
+               @Value("${agenda.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.jwt = jwt;
         this.users = users;
+        this.revoked = revoked;
+        for (String url : (origins + "," + frontendUrl).split(",")) {
+            String origin = origin(url.trim());
+            if (origin != null) trustedOrigins.add(origin);
+        }
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         try {
-            String header = request.getHeader("Authorization");
-            Optional<AuthPrincipal> principal = header != null && header.startsWith("Bearer ")
-                    ? jwt.parse(header.substring(7).trim())
-                    : Optional.empty();
+            String token = SessionCookies.bearer(request);
+            boolean viaCookie = false;
+            // Rotas que abrem sessão (login, cadastro...) ignoram cookie antigo; as públicas leem o do cliente.
+            if (token == null && (!isOpen(request) || request.getRequestURI().startsWith("/api/public/"))) {
+                token = SessionCookies.cookie(request);
+                viaCookie = token != null;
+            }
+            Optional<AuthPrincipal> principal = token == null ? Optional.empty() : jwt.parse(token);
+            if (principal.isPresent() && revoked.isRevoked(token)) principal = Optional.empty();
+
+            if (principal.isPresent() && viaCookie && changesData(request) && !fromTrustedOrigin(request)) {
+                response.setStatus(403);
+                response.setCharacterEncoding("UTF-8");
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"Origem não permitida\"}");
+                return;
+            }
 
             if (principal.isPresent()) {
                 AuthPrincipal auth = principal.get();
@@ -75,6 +104,28 @@ class AuthFilter extends OncePerRequestFilter {
                 .isPresent();
     }
 
+    private static boolean changesData(HttpServletRequest request) {
+        String method = request.getMethod();
+        return !"GET".equals(method) && !"HEAD".equals(method) && !"OPTIONS".equals(method);
+    }
+
+    /** O navegador sempre manda Origin (ou ao menos Referer) em POST/PUT/PATCH/DELETE; sem nenhum dos dois, recusa. */
+    private boolean fromTrustedOrigin(HttpServletRequest request) {
+        String source = request.getHeader("Origin");
+        if (source == null) source = request.getHeader("Referer");
+        return source != null && trustedOrigins.contains(origin(source));
+    }
+
+    private static String origin(String url) {
+        try {
+            URI uri = URI.create(url);
+            if (uri.getScheme() == null || uri.getAuthority() == null) return null;
+            return (uri.getScheme() + "://" + uri.getAuthority()).toLowerCase();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     private static boolean isOpen(HttpServletRequest request) {
         String path = request.getRequestURI();
         return "OPTIONS".equals(request.getMethod())
@@ -82,7 +133,8 @@ class AuthFilter extends OncePerRequestFilter {
                 || path.equals("/api/auth/signup")
                 || path.equals("/api/auth/login")
                 || ("POST".equals(request.getMethod())
-                && (path.equals("/api/auth/forgot-password")
+                && (path.equals("/api/auth/logout")
+                || path.equals("/api/auth/forgot-password")
                 || path.equals("/api/auth/reset-password")))
                 || path.startsWith("/api/bot/")
                 || path.startsWith("/actuator/health")

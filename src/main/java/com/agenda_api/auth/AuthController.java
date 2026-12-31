@@ -14,6 +14,8 @@ import com.agenda_api.auth.AuthDtos.TokenResponse;
 import com.agenda_api.auth.AuthDtos.UpdateManagerActiveRequest;
 import com.agenda_api.common.error.ApiException;
 import com.agenda_api.common.tenant.TenantContext;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,19 +35,25 @@ import java.util.UUID;
 public class AuthController {
 
     private final AuthService service;
+    private final SessionCookies cookies;
+    private final RevokedSessions revoked;
 
-    public AuthController(AuthService service) {
+    public AuthController(AuthService service, SessionCookies cookies, RevokedSessions revoked) {
         this.service = service;
+        this.cookies = cookies;
+        this.revoked = revoked;
     }
 
-    /** Cadastro self-service: cria o estabelecimento e o usuário dono, e já devolve o token. */
+    /** Cadastro self-service: cria o estabelecimento e o usuário dono, e já abre a sessão (cookie; o token no corpo é legado). */
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse signup(@Valid @RequestBody SignupRequest request) {
+    public AuthResponse signup(@Valid @RequestBody SignupRequest request, HttpServletResponse response) {
         UUID tenantId = UUID.randomUUID();
         TenantContext.set(tenantId); // precisa estar definido antes da transação abrir
         try {
-            return service.signup(tenantId, request);
+            AuthResponse auth = service.signup(tenantId, request);
+            cookies.setStaff(response, auth.token());
+            return auth;
         } catch (DataIntegrityViolationException e) {
             String detail = String.valueOf(e.getMostSpecificCause().getMessage());
             if (detail.contains("users_email_key")) throw ApiException.conflict("Este e-mail já está cadastrado");
@@ -57,8 +65,19 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
-        return service.login(request);
+    public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
+        AuthResponse auth = service.login(request);
+        cookies.setStaff(response, auth.token());
+        return auth;
+    }
+
+    /** Aberto e idempotente: apaga o cookie e revoga o token que veio (cookie ou Bearer), se veio algum. */
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(HttpServletRequest request, HttpServletResponse response) {
+        String token = SessionCookies.token(request);
+        if (token != null) revoked.revoke(token, AuthService.STAFF_TOKEN_TTL);
+        cookies.clearStaff(response);
     }
 
     @GetMapping("/me")
@@ -67,8 +86,10 @@ public class AuthController {
     }
 
     @PostMapping("/switch-tenant")
-    public TokenResponse switchTenant(@Valid @RequestBody SwitchTenantRequest request) {
-        return service.switchTenant(request);
+    public TokenResponse switchTenant(@Valid @RequestBody SwitchTenantRequest request, HttpServletResponse response) {
+        TokenResponse token = service.switchTenant(request);
+        cookies.setStaff(response, token.token()); // substitui o cookie: só existe uma sessão de equipe por navegador
+        return token;
     }
 
     @PostMapping("/managers")

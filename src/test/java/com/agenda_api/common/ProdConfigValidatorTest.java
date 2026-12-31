@@ -26,6 +26,7 @@ class ProdConfigValidatorTest {
         config.put("agenda.frontend-url", "https://app.barbearia.com.br");
         config.put("agenda.google.redirect-uri", "https://api.barbearia.com.br/api/integrations/google/callback");
         config.put("agenda.cors.allowed-origins", "https://app.barbearia.com.br");
+        config.put("agenda.session.cookie-secure", "true");
         return config;
     }
 
@@ -73,6 +74,15 @@ class ProdConfigValidatorTest {
         config.put("agenda.cors.allowed-origins", "https://app.barbearia.com.br,*");
 
         assertThat(ProdConfigValidator.problems(config::get)).hasSize(3);
+    }
+
+    @Test
+    void recusaCookieDeSessaoSemSecure() {
+        Map<String, String> config = valid();
+        config.put("agenda.session.cookie-secure", "false");
+
+        assertThat(ProdConfigValidator.problems(config::get)).singleElement().asString()
+                .startsWith("agenda.session.cookie-secure");
     }
 
     /** Sobe a aplicação de verdade no perfil prod só com os padrões de desenvolvimento: tem de recusar antes de tocar no banco. */

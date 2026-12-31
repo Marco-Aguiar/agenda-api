@@ -41,6 +41,12 @@ public class ProdConfigValidator implements ApplicationContextInitializer<Config
         secret(problems, property, "agenda.google.client-secret", 16);
         publicUrl(problems, "agenda.frontend-url", property.apply("agenda.frontend-url"));
         publicUrl(problems, "agenda.google.redirect-uri", property.apply("agenda.google.redirect-uri"));
+        String cookieSecure = property.apply("agenda.session.cookie-secure");
+        if (cookieSecure == null || cookieSecure.isBlank()) {
+            problems.add("agenda.session.cookie-secure: obrigatório");
+        } else if (!"true".equals(cookieSecure.trim())) {
+            problems.add("agenda.session.cookie-secure: precisa ser true em produção");
+        }
         String origins = property.apply("agenda.cors.allowed-origins");
         if (origins == null || origins.isBlank()) {
             problems.add("agenda.cors.allowed-origins: obrigatório");

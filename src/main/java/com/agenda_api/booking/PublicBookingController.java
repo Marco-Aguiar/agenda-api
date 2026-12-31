@@ -9,7 +9,12 @@ import com.agenda_api.booking.PublicDtos.AccessCodeSent;
 import com.agenda_api.booking.PublicDtos.AccessTokenRequest;
 import com.agenda_api.booking.PublicDtos.AvailabilityResponse;
 import com.agenda_api.booking.PublicDtos.ConfirmRequest;
+import com.agenda_api.auth.RevokedSessions;
+import com.agenda_api.auth.SessionCookies;
 import com.agenda_api.booking.PublicDtos.ConfirmResponse;
+import com.agenda_api.booking.PublicDtos.CustomerSession;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import com.agenda_api.booking.PublicDtos.HoldRequest;
 import com.agenda_api.booking.PublicDtos.HoldResponse;
 import com.agenda_api.booking.PublicDtos.PublicInfo;
@@ -31,7 +36,7 @@ import java.util.UUID;
 /**
  * Link público de cada estabelecimento: /api/public/{slug}/...
  * Fluxo: info, availability, hold (reserva 10 min + código por WhatsApp), confirm (devolve o token do cliente).
- * Com o token do cliente: me/appointments, cancelar e remarcar.
+ * Com a sessão do cliente (cookie daquele estabelecimento ou Bearer legado): me, me/appointments, cancelar e remarcar.
  */
 @RestController
 @RequestMapping("/api/public/{slug}")
@@ -40,12 +45,16 @@ public class PublicBookingController {
     private final PublicBookingService service;
     private final PublicTenantBinder binder;
     private final AppointmentService appointments;
+    private final SessionCookies cookies;
+    private final RevokedSessions revoked;
 
     public PublicBookingController(PublicBookingService service, PublicTenantBinder binder,
-                                   AppointmentService appointments) {
+                                   AppointmentService appointments, SessionCookies cookies, RevokedSessions revoked) {
         this.service = service;
         this.binder = binder;
         this.appointments = appointments;
+        this.cookies = cookies;
+        this.revoked = revoked;
     }
 
     @GetMapping
@@ -65,19 +74,25 @@ public class PublicBookingController {
 
     @PostMapping("/appointments")
     @ResponseStatus(HttpStatus.CREATED)
-    public HoldResponse hold(@PathVariable String slug, @Valid @RequestBody HoldRequest request) {
+    public HoldResponse hold(@PathVariable String slug, @Valid @RequestBody HoldRequest request,
+                             HttpServletResponse response) {
         binder.bind(slug);
         UUID customerId = com.agenda_api.auth.CurrentUser.get()
                 .filter(p -> p.role() == com.agenda_api.auth.Role.CUSTOMER)
                 .map(com.agenda_api.auth.AuthPrincipal::subjectId)
                 .orElse(null);
-        return service.hold(request, customerId);
+        HoldResponse hold = service.hold(request, customerId);
+        if (hold.customerToken() != null) cookies.setCustomer(response, slug, hold.customerToken());
+        return hold;
     }
 
     @PostMapping("/appointments/{id}/confirm")
-    public ConfirmResponse confirm(@PathVariable String slug, @PathVariable UUID id, @Valid @RequestBody ConfirmRequest request) {
+    public ConfirmResponse confirm(@PathVariable String slug, @PathVariable UUID id,
+                                   @Valid @RequestBody ConfirmRequest request, HttpServletResponse response) {
         binder.bind(slug);
-        return service.confirm(id, request.code());
+        ConfirmResponse confirmed = service.confirm(id, request.code());
+        cookies.setCustomer(response, slug, confirmed.token());
+        return confirmed;
     }
 
     @PostMapping("/appointments/{id}/resend-code")
@@ -94,9 +109,28 @@ public class PublicBookingController {
     }
 
     @PostMapping("/me/token")
-    public TokenResponse token(@PathVariable String slug, @Valid @RequestBody AccessTokenRequest request) {
+    public TokenResponse token(@PathVariable String slug, @Valid @RequestBody AccessTokenRequest request,
+                               HttpServletResponse response) {
         binder.bind(slug);
-        return service.accessToken(request.phone(), request.code());
+        TokenResponse token = service.accessToken(request.phone(), request.code());
+        cookies.setCustomer(response, slug, token.token());
+        return token;
+    }
+
+    /** O cliente está identificado neste estabelecimento? 401 se não. */
+    @GetMapping("/me")
+    public CustomerSession me(@PathVariable String slug) {
+        binder.bind(slug);
+        return service.session(com.agenda_api.auth.CurrentUser.require());
+    }
+
+    /** Aberto e idempotente: apaga o cookie deste estabelecimento e revoga o token que veio, se veio algum. */
+    @PostMapping("/me/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@PathVariable String slug, HttpServletRequest request, HttpServletResponse response) {
+        String token = SessionCookies.token(request);
+        if (token != null) revoked.revoke(token, SessionCookies.CUSTOMER_TTL);
+        cookies.clearCustomer(response, slug);
     }
 
     @GetMapping("/me/appointments")

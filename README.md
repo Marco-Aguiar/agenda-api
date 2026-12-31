@@ -255,7 +255,7 @@ Authorization: Bearer <token-do-profissional>
 
 ## Endpoints
 
-Autenticação por `Authorization: Bearer <token>`. Papéis: **OWNER** (dono), **MANAGER** (gerente), **PROFESSIONAL**, **CUSTOMER** (cliente do link público).
+Autenticação por cookie de sessão HttpOnly (`agenda_session` da equipe, `agenda_customer_<slug>` do cliente) ou, durante a transição do front, por `Authorization: Bearer <token>`. Alteração feita por cookie exige `Origin` de `CORS_ORIGINS`/`FRONTEND_URL`. Contrato completo e ordem de migração do agenda-web: [docs/contrato-sessao-cookie.md](docs/contrato-sessao-cookie.md). Papéis: **OWNER** (dono), **MANAGER** (gerente), **PROFESSIONAL**, **CUSTOMER** (cliente do link público).
 
 | Método e rota | Quem | O que faz |
 |---|---|---|
@@ -289,6 +289,9 @@ Autenticação por `Authorization: Bearer <token>`. Papéis: **OWNER** (dono), *
 | `POST /api/public/{slug}/appointments/{id}/confirm` | aberto | Confirma com o código; devolve token do cliente |
 | `POST /api/public/{slug}/appointments/{id}/resend-code` | aberto | Reenvía o código de verificação |
 | `POST /api/public/{slug}/me/code` · `/me/token` | aberto | Código e token para clientes que já existem |
+| `GET /api/public/{slug}/me` | cliente | Está identificado neste estabelecimento? (401 se não) |
+| `POST /api/public/{slug}/me/logout` | aberto | Encerra a sessão do cliente neste estabelecimento |
+| `POST /api/auth/logout` | aberto | Encerra a sessão da equipe (apaga o cookie e invalida o token) |
 | `GET /api/public/{slug}/me/appointments` | cliente | Meus agendamentos |
 | `POST /api/public/{slug}/me/appointments/{id}/cancel` · `/reschedule` | cliente | Cancelar e remarcar |
 | `GET/POST /api/bot/whatsapp` | Meta | Webhook do WhatsApp |
@@ -408,7 +411,8 @@ Para abrir o banco como dono: `docker compose exec db psql -U agenda_owner -d ag
 | `port is already allocated` (5432) | Há outro Postgres usando a porta. Pare-o, ou crie um `.env` com `DB_PORT=5433` e, no IntelliJ, defina `DB_URL=jdbc:postgresql://localhost:5433/agenda`. |
 | `password authentication failed for user "agenda_app"` | O Flyway cria o usuário `agenda_app` e sincroniza a senha a cada inicialização, usando `DB_APP_PASSWORD`. Se ainda assim falhar, confira se `DB_APP_PASSWORD` e `DB_OWNER_PASSWORD` são os mesmos na aplicação e no banco, e se a senha não tem aspas simples. |
 | A aplicação não inicia: `Schema-validation: missing column / wrong column type` | Uma entidade não bate com o banco. Cole a mensagem completa para corrigirmos. |
-| `401 Não autenticado` | Falta o cabeçalho `Authorization: Bearer <token>`, ou o token expirou. Faça login de novo. |
+| `401 Não autenticado` | Falta o cookie de sessão ou o cabeçalho `Authorization: Bearer <token>`, ou a sessão expirou/foi encerrada. Faça login de novo. |
+| `403 Origem não permitida` | Alteração autenticada por cookie sem `Origin`/`Referer` de `CORS_ORIGINS` ou `FRONTEND_URL`. No curl, mande `-H 'Origin: http://localhost:5173'` ou use Bearer. |
 | `Horário indisponível` ao reservar | O horário precisa estar na grade do profissional, dentro da janela de trabalho, entre 1 h e 30 dias, e livre. Consulte antes `/availability`. |
 | `Estabelecimento não encontrado` nas rotas públicas | O `slug` da URL não existe. Ele aparece na resposta do cadastro (`GET /api/tenant`). |
 

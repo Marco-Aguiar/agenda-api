@@ -28,7 +28,7 @@ class AuthFilterTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-12T12:00:00Z"), ZoneOffset.UTC);
 
     private final JwtService jwt = new JwtService(SECRET, CLOCK);
-    private final AuthFilter filter = new AuthFilter(jwt, usersReturning(Optional.empty()));
+    private final AuthFilter filter = newFilter(Optional.empty());
 
     @Test
     void liberaForgotPasswordSemToken() throws Exception {
@@ -70,7 +70,7 @@ class AuthFilterTest {
                 "ex@exemplo.com", null, "hash");
         setId(user, UUID.randomUUID());
         user.setActive(false);
-        AuthFilter revokingFilter = new AuthFilter(jwt, usersReturning(Optional.of(user)));
+        AuthFilter revokingFilter = newFilter(Optional.of(user));
         String token = jwt.issue(new AuthPrincipal(user.getId(), tenantId, Role.PROFESSIONAL),
                 java.time.Duration.ofHours(12));
 
@@ -78,6 +78,12 @@ class AuthFilterTest {
 
         assertFalse(result.chainCalled());
         assertEquals(401, result.status());
+    }
+
+    private AuthFilter newFilter(Optional<UserAccount> user) {
+        RevokedSessions nothingRevoked = proxy(RevokedSessions.class,
+                (proxy, method, args) -> defaultValue(method.getReturnType()));
+        return new AuthFilter(jwt, usersReturning(user), nothingRevoked, "http://localhost:5173", "http://localhost:5173");
     }
 
     private Result execute(String method, String path) throws Exception {

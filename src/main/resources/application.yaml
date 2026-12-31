@@ -63,7 +63,11 @@ agenda:
   jwt:
     # Obrigatório: defina JWT_SECRET com um valor próprio, longo e aleatório (32+ caracteres).
     secret: ${JWT_SECRET:}
+  session:
+    # Cookie de sessão só por HTTPS. false apenas no desenvolvimento local em http; em prod é sempre true.
+    cookie-secure: false
   cors:
+    # Também é a lista de origens aceitas quando a sessão por cookie altera dados (proteção CSRF).
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
   jobs:
     interval-ms: 30000

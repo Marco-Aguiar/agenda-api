@@ -60,6 +60,8 @@ public final class PublicDtos {
 
     public record TokenResponse(String token) {}
 
+    public record CustomerSession(UUID customerId, String name) {}
+
     public record RescheduleRequest(@Size(max = 40) String at, UUID professionalId, Boolean anyProfessional) {
 
         public boolean shouldUseAnyProfessional() {

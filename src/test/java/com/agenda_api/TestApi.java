@@ -59,6 +59,15 @@ public class TestApi implements AutoCloseable {
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    /** Para testar cookie e CSRF: headers em pares nome, valor (Cookie, Origin, Authorization...). */
+    public HttpResponse<String> sendWith(String method, String path, String json, String... headers) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path))
+                .method(method, json == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json));
+        if (json != null) request.header("Content-Type", "application/json");
+        if (headers.length > 0) request.headers(headers);
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     /** Exige o status esperado e devolve o corpo já convertido (Map, List...). */
     public Object json(int expectedStatus, String method, String path, String token, String json) throws Exception {
         HttpResponse<String> response = send(method, path, token, json);

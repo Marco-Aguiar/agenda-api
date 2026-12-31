@@ -50,7 +50,7 @@ import java.util.stream.Collectors;
 @Service
 public class PublicBookingService {
 
-    private static final Duration CUSTOMER_TOKEN_TTL = Duration.ofHours(2);
+    private static final Duration CUSTOMER_TOKEN_TTL = com.agenda_api.auth.SessionCookies.CUSTOMER_TTL;
 
     private final TenantService tenants;
     private final CatalogService catalog;
@@ -61,11 +61,14 @@ public class PublicBookingService {
     private final AppointmentService appointmentService;
     private final AppointmentViews views;
     private final JwtService jwt;
+    private final com.agenda_api.customer.CustomerRepository customers;
 
     public PublicBookingService(TenantService tenants, CatalogService catalog, ProfessionalRepository professionals,
                                 ServiceOfferRepository offers, AvailabilityService availability,
                                 BookingService booking, AppointmentService appointmentService,
-                                AppointmentViews views, JwtService jwt) {
+                                AppointmentViews views, JwtService jwt,
+                                com.agenda_api.customer.CustomerRepository customers) {
+        this.customers = customers;
         this.tenants = tenants;
         this.catalog = catalog;
         this.professionals = professionals;
@@ -140,6 +143,14 @@ public class PublicBookingService {
     public PublicDtos.TokenResponse accessToken(String phone, String code) {
         Customer customer = booking.verifyAccessCode(phone, code);
         return new PublicDtos.TokenResponse(customerToken(customer.getId()));
+    }
+
+    @Transactional(readOnly = true)
+    public PublicDtos.CustomerSession session(AuthPrincipal principal) {
+        if (principal.role() != Role.CUSTOMER) throw ApiException.unauthorized("Não autenticado");
+        return customers.findById(principal.subjectId())
+                .map(c -> new PublicDtos.CustomerSession(c.getId(), c.getName()))
+                .orElseThrow(() -> ApiException.unauthorized("Não autenticado"));
     }
 
     @Transactional

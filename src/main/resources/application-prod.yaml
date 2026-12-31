@@ -13,3 +13,7 @@ logging:
     format:
       # Uma linha JSON por evento, com requestId, tenantId e userId (MDC).
       console: ecs
+
+agenda:
+  session:
+    cookie-secure: true
