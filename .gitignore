@@ -3,3 +3,7 @@
 target/
 .idea/
 *.iml
+# Segredos de produção: só o .env.example entra no git.
+deploy/.env
+!.env.example
+!deploy/.env.example

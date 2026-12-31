@@ -1,5 +1,6 @@
 package com.agenda_api.auth;
 
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 
@@ -8,10 +9,10 @@ public final class AuthDtos {
     private AuthDtos() {}
 
     /** slug e phone são opcionais. Sem slug, ele é gerado a partir do nome do estabelecimento. */
-    public record SignupRequest(String businessName, String slug, String ownerName, String email, String phone,
-                                String password) {}
+    public record SignupRequest(@Size(max = 120) String businessName, @Size(max = 120) String slug, @Size(max = 120) String ownerName, @Size(max = 254) String email, @Size(max = 32) String phone,
+                                @Size(max = 256) String password) {}
 
-    public record LoginRequest(String email, String password) {}
+    public record LoginRequest(@Size(max = 254) String email, @Size(max = 256) String password) {}
 
     public record AuthResponse(String token, UUID userId, UUID tenantId, Role role, String name) {}
 
@@ -20,7 +21,7 @@ public final class AuthDtos {
     public record MeResponse(UUID userId, UUID tenantId, Role role, String name, String email, UUID professionalId,
                              List<TenantRef> tenants) {}
 
-    public record CreateManagerRequest(String name, String email, String phone, String password) {}
+    public record CreateManagerRequest(@Size(max = 120) String name, @Size(max = 254) String email, @Size(max = 32) String phone, @Size(max = 256) String password) {}
 
     public record ManagerView(UUID userId, UUID tenantId, Role role, String name, String email, boolean active) {}
 
@@ -30,7 +31,7 @@ public final class AuthDtos {
 
     public record TokenResponse(String token) {}
 
-    public record ForgotPasswordRequest(String email) {}
+    public record ForgotPasswordRequest(@Size(max = 254) String email) {}
 
-    public record ResetPasswordRequest(String token, String newPassword) {}
+    public record ResetPasswordRequest(@Size(max = 512) String token, @Size(max = 256) String newPassword) {}
 }

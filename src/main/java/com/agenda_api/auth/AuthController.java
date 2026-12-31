@@ -1,5 +1,6 @@
 package com.agenda_api.auth;
 
+import jakarta.validation.Valid;
 import com.agenda_api.auth.AuthDtos.AuthResponse;
 import com.agenda_api.auth.AuthDtos.CreateManagerRequest;
 import com.agenda_api.auth.AuthDtos.ForgotPasswordRequest;
@@ -40,7 +41,7 @@ public class AuthController {
     /** Cadastro self-service: cria o estabelecimento e o usuário dono, e já devolve o token. */
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse signup(@RequestBody SignupRequest request) {
+    public AuthResponse signup(@Valid @RequestBody SignupRequest request) {
         UUID tenantId = UUID.randomUUID();
         TenantContext.set(tenantId); // precisa estar definido antes da transação abrir
         try {
@@ -56,7 +57,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public AuthResponse login(@RequestBody LoginRequest request) {
+    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         return service.login(request);
     }
 
@@ -66,13 +67,13 @@ public class AuthController {
     }
 
     @PostMapping("/switch-tenant")
-    public TokenResponse switchTenant(@RequestBody SwitchTenantRequest request) {
+    public TokenResponse switchTenant(@Valid @RequestBody SwitchTenantRequest request) {
         return service.switchTenant(request);
     }
 
     @PostMapping("/managers")
     @ResponseStatus(HttpStatus.CREATED)
-    public ManagerView createManager(@RequestBody CreateManagerRequest request) {
+    public ManagerView createManager(@Valid @RequestBody CreateManagerRequest request) {
         return service.createManager(request);
     }
 
@@ -83,19 +84,19 @@ public class AuthController {
 
     @PatchMapping("/managers/{id}/active")
     public ManagerView updateManagerActive(@PathVariable UUID id,
-                                           @RequestBody UpdateManagerActiveRequest request) {
+                                           @Valid @RequestBody UpdateManagerActiveRequest request) {
         return service.updateManagerActive(id, request != null ? request.active() : null);
     }
 
     @PostMapping("/forgot-password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void forgotPassword(@RequestBody ForgotPasswordRequest request) {
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         service.forgotPassword(request != null ? request.email() : null);
     }
 
     @PostMapping("/reset-password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void resetPassword(@RequestBody ResetPasswordRequest request) {
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         service.resetPassword(request.token(), request.newPassword());
     }
 }

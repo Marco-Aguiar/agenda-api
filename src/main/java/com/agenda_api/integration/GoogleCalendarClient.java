@@ -1,5 +1,6 @@
 package com.agenda_api.integration;
 
+import com.agenda_api.common.LogMask;
 import com.google.api.client.auth.oauth2.BearerToken;
 import com.google.api.client.auth.oauth2.ClientParametersAuthentication;
 import com.google.api.client.auth.oauth2.Credential;
@@ -63,7 +64,7 @@ public class GoogleCalendarClient {
                     .execute();
             return created.getId();
         } catch (IOException e) {
-            log.warn("Falha ao criar evento no Google Calendar para profissional {}: {}", professionalId, e.getMessage());
+            log.warn("Falha ao criar evento no Google Calendar para profissional {}: {}", professionalId, LogMask.scrub(e.getMessage()));
             return null;
         }
     }
@@ -76,7 +77,7 @@ public class GoogleCalendarClient {
         try {
             calendar.events().delete(CALENDAR_ID, googleEventId).execute();
         } catch (IOException e) {
-            log.warn("Falha ao cancelar evento {} no Google Calendar: {}", googleEventId, e.getMessage());
+            log.warn("Falha ao cancelar evento {} no Google Calendar: {}", googleEventId, LogMask.scrub(e.getMessage()));
         }
     }
 

@@ -1,5 +1,6 @@
 package com.agenda_api.professional;
 
+import jakarta.validation.Valid;
 import com.agenda_api.professional.ProfessionalDtos.CreateOwnProfessionalRequest;
 import com.agenda_api.professional.ProfessionalDtos.CreateProfessionalRequest;
 import com.agenda_api.professional.ProfessionalDtos.ExceptionRequest;
@@ -36,14 +37,14 @@ public class ProfessionalController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ProfessionalView create(@RequestBody CreateProfessionalRequest request) {
+    public ProfessionalView create(@Valid @RequestBody CreateProfessionalRequest request) {
         return service.create(request);
     }
 
     /** Dono que também atende cria o próprio perfil profissional usando o mesmo login. */
     @PostMapping("/me")
     @ResponseStatus(HttpStatus.CREATED)
-    public ProfessionalView createOwn(@RequestBody(required = false) CreateOwnProfessionalRequest request) {
+    public ProfessionalView createOwn(@Valid @RequestBody(required = false) CreateOwnProfessionalRequest request) {
         return service.createForOwner(request != null ? request.displayName() : null);
     }
 
@@ -58,7 +59,7 @@ public class ProfessionalController {
     }
 
     @PutMapping("/{id}")
-    public ProfessionalView update(@PathVariable UUID id, @RequestBody UpdateProfessionalRequest request) {
+    public ProfessionalView update(@PathVariable UUID id, @Valid @RequestBody UpdateProfessionalRequest request) {
         return service.update(id, request);
     }
 
@@ -79,7 +80,7 @@ public class ProfessionalController {
 
     @PostMapping("/{id}/exceptions")
     @ResponseStatus(HttpStatus.CREATED)
-    public ExceptionView addException(@PathVariable UUID id, @RequestBody ExceptionRequest request) {
+    public ExceptionView addException(@PathVariable UUID id, @Valid @RequestBody ExceptionRequest request) {
         return service.addException(id, request);
     }
 

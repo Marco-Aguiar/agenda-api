@@ -1,5 +1,7 @@
 package com.agenda_api.common.tenant;
 
+import org.slf4j.MDC;
+
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,6 +14,7 @@ public final class TenantContext {
 
     public static void set(UUID tenantId) {
         CURRENT.set(tenantId);
+        MDC.put("tenantId", String.valueOf(tenantId));
     }
 
     public static Optional<UUID> get() {
@@ -24,5 +27,6 @@ public final class TenantContext {
 
     public static void clear() {
         CURRENT.remove();
+        MDC.remove("tenantId");
     }
 }

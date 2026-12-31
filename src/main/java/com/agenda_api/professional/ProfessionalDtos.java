@@ -1,5 +1,6 @@
 package com.agenda_api.professional;
 
+import jakarta.validation.constraints.Size;
 import com.agenda_api.scheduling.ProfessionalAgenda.ExceptionKind;
 
 import java.time.LocalDate;
@@ -10,13 +11,13 @@ public final class ProfessionalDtos {
     private ProfessionalDtos() {}
 
     /** O dono cria o profissional com e-mail e senha iniciais de acesso. */
-    public record CreateProfessionalRequest(String displayName, String email, String phone, String password) {}
+    public record CreateProfessionalRequest(@Size(max = 120) String displayName, @Size(max = 254) String email, @Size(max = 32) String phone, @Size(max = 256) String password) {}
 
     /** Dono que também atende: cria o próprio perfil profissional, sem segundo login. Nome é opcional. */
-    public record CreateOwnProfessionalRequest(String displayName) {}
+    public record CreateOwnProfessionalRequest(@Size(max = 120) String displayName) {}
 
     /** Campos nulos não são alterados. active só pode ser alterado pelo dono. */
-    public record UpdateProfessionalRequest(String displayName, Integer bufferMin, Integer slotStepMin, Boolean active) {}
+    public record UpdateProfessionalRequest(@Size(max = 120) String displayName, Integer bufferMin, Integer slotStepMin, Boolean active) {}
 
     public record ProfessionalView(UUID id, UUID userId, String displayName, String email, int bufferMin,
                                    int slotStepMin, boolean active) {}

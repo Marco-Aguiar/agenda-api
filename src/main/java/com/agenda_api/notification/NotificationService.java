@@ -1,5 +1,6 @@
 package com.agenda_api.notification;
 
+import com.agenda_api.common.LogMask;
 import com.agenda_api.auth.Role;
 import com.agenda_api.auth.UserAccount;
 import com.agenda_api.auth.UserRepository;
@@ -136,7 +137,7 @@ public class NotificationService {
                 deliver(n);
                 n.markSent(now);
             } catch (RuntimeException e) {
-                log.warn("Falha ao enviar notificação {} ({}): {}", n.getId(), n.getChannel(), e.getMessage());
+                log.warn("Falha ao enviar notificação {} ({}): {}", n.getId(), n.getChannel(), LogMask.scrub(e.getMessage()));
                 n.markFailedAttempt(MAX_ATTEMPTS);
             }
         }

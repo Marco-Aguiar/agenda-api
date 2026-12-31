@@ -1,0 +1,15 @@
+# Perfil de produção (SPRING_PROFILES_ACTIVE=prod). Os segredos e as URLs públicas vêm do ambiente;
+# o ProdConfigValidator impede a subida se algum estiver ausente, fraco ou com valor de desenvolvimento.
+server:
+  # Atrás do proxy HTTPS: usa X-Forwarded-For/Proto vindos de rede interna para IP do cliente e esquema.
+  forward-headers-strategy: native
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+logging:
+  structured:
+    format:
+      # Uma linha JSON por evento, com requestId, tenantId e userId (MDC).
+      console: ecs

@@ -1,5 +1,6 @@
 package com.agenda_api.appointment;
 
+import jakarta.validation.Valid;
 import com.agenda_api.appointment.AppointmentDtos.AppointmentView;
 import com.agenda_api.appointment.AppointmentDtos.CreateManualAppointmentRequest;
 import com.agenda_api.appointment.AppointmentDtos.RescheduleManualAppointmentRequest;
@@ -38,13 +39,13 @@ public class AppointmentController {
     /** Cliente de telefone/balcão: nasce confirmado, sem código de verificação. */
     @PostMapping("/manual")
     @ResponseStatus(HttpStatus.CREATED)
-    public AppointmentView createManual(@RequestBody CreateManualAppointmentRequest request) {
+    public AppointmentView createManual(@Valid @RequestBody CreateManualAppointmentRequest request) {
         return service.createManual(request);
     }
 
     @PostMapping("/{id}/reschedule")
     public AppointmentView rescheduleManual(@PathVariable UUID id,
-                                            @RequestBody RescheduleManualAppointmentRequest request) {
+                                            @Valid @RequestBody RescheduleManualAppointmentRequest request) {
         return service.rescheduleByStaff(id, request);
     }
 

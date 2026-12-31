@@ -1,5 +1,6 @@
 package com.agenda_api.booking;
 
+import jakarta.validation.Valid;
 import com.agenda_api.appointment.AppointmentDtos.CancelResult;
 import com.agenda_api.appointment.AppointmentDtos.PublicAppointmentView;
 import com.agenda_api.appointment.AppointmentService;
@@ -64,7 +65,7 @@ public class PublicBookingController {
 
     @PostMapping("/appointments")
     @ResponseStatus(HttpStatus.CREATED)
-    public HoldResponse hold(@PathVariable String slug, @RequestBody HoldRequest request) {
+    public HoldResponse hold(@PathVariable String slug, @Valid @RequestBody HoldRequest request) {
         binder.bind(slug);
         UUID customerId = com.agenda_api.auth.CurrentUser.get()
                 .filter(p -> p.role() == com.agenda_api.auth.Role.CUSTOMER)
@@ -74,7 +75,7 @@ public class PublicBookingController {
     }
 
     @PostMapping("/appointments/{id}/confirm")
-    public ConfirmResponse confirm(@PathVariable String slug, @PathVariable UUID id, @RequestBody ConfirmRequest request) {
+    public ConfirmResponse confirm(@PathVariable String slug, @PathVariable UUID id, @Valid @RequestBody ConfirmRequest request) {
         binder.bind(slug);
         return service.confirm(id, request.code());
     }
@@ -87,13 +88,13 @@ public class PublicBookingController {
     }
 
     @PostMapping("/me/code")
-    public AccessCodeSent requestCode(@PathVariable String slug, @RequestBody AccessCodeRequest request) {
+    public AccessCodeSent requestCode(@PathVariable String slug, @Valid @RequestBody AccessCodeRequest request) {
         binder.bind(slug);
         return service.requestAccessCode(request.phone());
     }
 
     @PostMapping("/me/token")
-    public TokenResponse token(@PathVariable String slug, @RequestBody AccessTokenRequest request) {
+    public TokenResponse token(@PathVariable String slug, @Valid @RequestBody AccessTokenRequest request) {
         binder.bind(slug);
         return service.accessToken(request.phone(), request.code());
     }
@@ -112,7 +113,7 @@ public class PublicBookingController {
 
     @PostMapping("/me/appointments/{id}/reschedule")
     public PublicAppointmentView reschedule(@PathVariable String slug, @PathVariable UUID id,
-                                            @RequestBody RescheduleRequest request) {
+                                            @Valid @RequestBody RescheduleRequest request) {
         UUID customerId = binder.requireCustomer(slug);
         return service.reschedule(customerId, id, request);
     }

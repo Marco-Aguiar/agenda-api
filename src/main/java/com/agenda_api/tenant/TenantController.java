@@ -1,5 +1,6 @@
 package com.agenda_api.tenant;
 
+import jakarta.validation.Valid;
 import com.agenda_api.auth.CurrentUser;
 import com.agenda_api.auth.Role;
 import com.agenda_api.tenant.TenantDtos.BusinessHourDto;
@@ -31,7 +32,7 @@ public class TenantController {
     }
 
     @PutMapping
-    public TenantResponse update(@RequestBody UpdateTenantRequest request) {
+    public TenantResponse update(@Valid @RequestBody UpdateTenantRequest request) {
         return service.update(request);
     }
 

@@ -1,5 +1,6 @@
 package com.agenda_api.appointment;
 
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -26,8 +27,8 @@ public final class AppointmentDtos {
      * professionalId nulo = qualquer disponível (profissional logado cria só para si).
      * notifyCustomer nulo = avisar o cliente por WhatsApp.
      */
-    public record CreateManualAppointmentRequest(UUID customerId, String customerName, String customerPhone,
-                                                 String customerEmail, UUID serviceId, UUID professionalId,
+    public record CreateManualAppointmentRequest(UUID customerId, @Size(max = 120) String customerName, @Size(max = 32) String customerPhone,
+                                                 @Size(max = 254) String customerEmail, UUID serviceId, UUID professionalId,
                                                  Instant startAt, Boolean notifyCustomer) {}
 
     /** Remarcação pela equipe. professionalId nulo mantém o profissional; anyProfessional libera qualquer um. */

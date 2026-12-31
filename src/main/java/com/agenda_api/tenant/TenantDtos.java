@@ -1,5 +1,6 @@
 package com.agenda_api.tenant;
 
+import jakarta.validation.constraints.Size;
 import com.agenda_api.notification.NotificationChannel;
 
 import java.time.Instant;
@@ -22,8 +23,8 @@ public final class TenantDtos {
     }
 
     /** Campos nulos não são alterados. Para limpar um texto, envie "". */
-    public record UpdateTenantRequest(String name, String logoUrl, String primaryColor, String secondaryColor,
-                                      String address, String phone, String whatsappPhoneId,
+    public record UpdateTenantRequest(@Size(max = 120) String name, @Size(max = 2048) String logoUrl, @Size(max = 16) String primaryColor, @Size(max = 16) String secondaryColor,
+                                      @Size(max = 300) String address, @Size(max = 32) String phone, @Size(max = 64) String whatsappPhoneId,
                                       Integer minCancelNoticeMin, Integer autoCompleteHours) {}
 
     /** weekday: 0 = domingo ... 6 = sábado. Horários em minutos desde 00:00. */

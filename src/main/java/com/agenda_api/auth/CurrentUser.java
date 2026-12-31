@@ -2,6 +2,8 @@ package com.agenda_api.auth;
 
 import com.agenda_api.common.error.ApiException;
 
+import org.slf4j.MDC;
+
 import java.util.Optional;
 
 /** Usuário autenticado da requisição atual, na thread que a processa. */
@@ -13,10 +15,13 @@ public final class CurrentUser {
 
     public static void set(AuthPrincipal principal) {
         CURRENT.set(principal);
+        // Só o id (UUID): nada de nome, e-mail ou telefone no log.
+        MDC.put("userId", String.valueOf(principal.subjectId()));
     }
 
     public static void clear() {
         CURRENT.remove();
+        MDC.remove("userId");
     }
 
     public static Optional<AuthPrincipal> get() {

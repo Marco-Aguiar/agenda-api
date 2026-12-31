@@ -1,5 +1,6 @@
 package com.agenda_api.catalog;
 
+import jakarta.validation.Valid;
 import com.agenda_api.auth.CurrentUser;
 import com.agenda_api.auth.Role;
 import com.agenda_api.catalog.CatalogDtos.CatalogItemView;
@@ -37,18 +38,18 @@ public class CatalogController {
 
     @PostMapping("/services")
     @ResponseStatus(HttpStatus.CREATED)
-    public CatalogItemView createService(@RequestBody CreateServiceRequest request) {
+    public CatalogItemView createService(@Valid @RequestBody CreateServiceRequest request) {
         return service.createService(request);
     }
 
     @PostMapping("/combos")
     @ResponseStatus(HttpStatus.CREATED)
-    public CatalogItemView createCombo(@RequestBody CreateComboRequest request) {
+    public CatalogItemView createCombo(@Valid @RequestBody CreateComboRequest request) {
         return service.createCombo(request);
     }
 
     @PutMapping("/{id}")
-    public CatalogItemView update(@PathVariable UUID id, @RequestBody UpdateItemRequest request) {
+    public CatalogItemView update(@PathVariable UUID id, @Valid @RequestBody UpdateItemRequest request) {
         return service.update(id, request);
     }
 }

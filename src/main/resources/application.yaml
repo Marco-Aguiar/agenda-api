@@ -5,6 +5,9 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      # Redis fora do ar tem de falhar rápido (rate limit, readiness), não segurar a requisição.
+      timeout: 2s
   cache:
     type: redis
   datasource:
@@ -30,6 +33,23 @@ management:
     web:
       exposure:
         include: health
+  endpoint:
+    health:
+      # Público: só {"status":"UP"|"DOWN"}, sem componentes nem detalhes.
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      group:
+        # /actuator/health/liveness: o processo está de pé. /actuator/health/readiness: banco e Redis respondem.
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db,redis
+  health:
+    # SMTP lento ou fora do ar não pode derrubar o health da API.
+    mail:
+      enabled: false
 
 server:
   shutdown: graceful
@@ -48,6 +68,9 @@ agenda:
   jobs:
     interval-ms: 30000
     initial-delay-ms: 20000
+  heartbeat:
+    # URL de ping (Healthchecks/UptimeRobot) chamada quando a rodada dos jobs termina sem erro. Vazio = desligado.
+    jobs-url: ${HEARTBEAT_JOBS_URL:}
   whatsapp:
     # Sem token, as mensagens só aparecem no log (modo de desenvolvimento).
     token: ${WHATSAPP_TOKEN:}

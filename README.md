@@ -71,10 +71,85 @@ A API sobe em `http://localhost:8080`. Na primeira vez, o build baixa as depend�
 ## Testes
 
 ```bash
-./mvnw test
+mvn test                      # suíte Java
+bash deploy/backup.test.sh    # script de backup, com docker/rclone/curl simulados
 ```
 
-`TenantIsolationTest` usa Testcontainers e **precisa do Docker aberto**. Os demais não.
+`TenantIsolationTest`, `MigrationConstraintsTest` e `ApiIntegrationTest` usam Testcontainers e **precisam do Docker aberto**.
+O `ApiIntegrationTest` sobe a API inteira contra Postgres e Redis reais e cobre health/readiness, cabeçalhos,
+formato dos erros e permissões por papel e por estabelecimento. O GitHub Actions (`.github/workflows/ci.yml`)
+roda os dois comandos a cada push/PR e falha se qualquer teste quebrar.
+
+## Produção
+
+Tudo o que é de produção fica em `deploy/`. A API roda com `SPRING_PROFILES_ACTIVE=prod`.
+
+### O que o perfil `prod` muda
+
+- **Não sobe com configuração insegura.** O `ProdConfigValidator` aborta a inicialização, listando só os nomes
+  das propriedades, se faltar ou estiver fraco/com valor de exemplo: `JWT_SECRET`, `DB_APP_PASSWORD`,
+  `DB_OWNER_PASSWORD`, `REDIS_PASSWORD`, `WHATSAPP_TOKEN`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`,
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; e se `FRONTEND_URL`, `GOOGLE_REDIRECT_URI` ou alguma origem de
+  `CORS_ORIGINS` não for `https://` de um domínio público (nada de `localhost` nem `*`).
+- **Logs em JSON** (formato ECS, uma linha por evento) com `requestId`, `tenantId` e `userId`.
+- **IP e esquema do cliente** vêm do proxy (`X-Forwarded-*`), o que mantém o limite por IP funcionando.
+
+Valem em qualquer perfil:
+
+- Toda resposta leva `X-Request-Id` (o do proxy, se vier; senão um novo) e os cabeçalhos de segurança
+  (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy` e, em HTTPS, `Strict-Transport-Security`).
+- Erro inesperado vira `500 {"error":"Erro interno..."}`; o stacktrace vai só para o log, com o `requestId`.
+- Telefone e e-mail saem mascarados no log; corpo de mensagem, código e token não são logados em produção.
+- Os DTOs de entrada têm limite de tamanho (Bean Validation): acima do limite, `400 {"error":"Campo '...' inválido: ..."}`.
+
+### Health e monitoramento
+
+| Endpoint (público) | Verifica | Para quê |
+|---|---|---|
+| `/actuator/health/liveness` | processo de pé | reinício automático |
+| `/actuator/health/readiness` | banco **e** Redis | healthcheck do container, monitor externo (UptimeRobot) |
+| `/actuator/health` | tudo | compatibilidade |
+
+Todos respondem só `{"status":"UP"}` ou `503 {"status":"DOWN"}`, sem detalhes.
+
+Heartbeats (opcionais; vazio = desligado), para um serviço como o Healthchecks.io alertar pela **ausência** de ping:
+
+- `HEARTBEAT_JOBS_URL`: a API pinga a cada rodada dos jobs sem erro (no máximo 1 por minuto).
+- `HEALTHCHECK_BACKUP_URL`: o `backup.sh` pinga `<URL>/start`, `<URL>` (sucesso) e `<URL>/fail`.
+
+### Subir
+
+```bash
+cp deploy/.env.example deploy/.env     # deploy/.env nunca entra no git
+# edite deploy/.env: troque TODOS os valores (segredos: openssl rand -base64 48 | tr -d '/+=\n')
+docker compose -f deploy/docker-compose.prod.yml up -d --build
+docker compose -f deploy/docker-compose.prod.yml ps                 # os três serviços devem ficar "healthy"
+curl -fsS http://127.0.0.1:8080/actuator/health/readiness
+docker compose -f deploy/docker-compose.prod.yml logs -f api        # logs JSON
+```
+
+Banco e Redis não publicam porta e ficam numa rede interna sem saída para a internet; o Redis exige senha e persiste (AOF).
+A API escuta só em `127.0.0.1:${API_PORT}` do host. Quem a expõe é o **proxy HTTPS da máquina** (Caddy, nginx...),
+apontando `https://api.seudominio` para `127.0.0.1:8080`. O agenda-web chama essa URL direto do navegador
+(`VITE_API_URL`), por isso `CORS_ORIGINS` precisa ser o domínio do painel.
+
+### Backup e restauração
+
+Requisitos no host: `rclone` e `curl`. O remoto do rclone é configurado só pelas variáveis `RCLONE_CONFIG_R2_*` do `deploy/.env`.
+
+```bash
+deploy/backup.sh                                   # pg_dump comprimido -> bucket -> apaga os mais antigos que BACKUP_RETENTION_DAYS
+# cron diário (crontab -e):
+# 15 3 * * * /caminho/agenda-api/deploy/backup.sh >> /var/log/agenda-backup.log 2>&1
+
+deploy/restore.sh                                  # lista os backups do bucket
+deploy/restore.sh agenda-20270101T031500Z.dump     # baixa e restaura (pede confirmação; APAGA os dados atuais)
+deploy/restore.sh /caminho/arquivo.dump            # restaura um arquivo local
+```
+
+A restauração para a API, roda `pg_restore --clean` em uma única transação (qualquer erro desfaz tudo) e sobe a API de novo.
+Em servidor novo, suba a stack uma vez antes de restaurar: o Flyway cria o usuário `agenda_app`, que o dump referencia.
+**Ensaie a restauração** em uma máquina de teste antes de depender dela.
 
 ## Configuração (variáveis de ambiente)
 
@@ -86,6 +161,9 @@ A API sobe em `http://localhost:8080`. Na primeira vez, o build baixa as depend�
 | `JWT_SECRET` | valor de desenvolvimento | Assinatura dos tokens. **Troque em produção** (32+ caracteres) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Origens do frontend liberadas |
 | `REDIS_HOST` | `localhost` | Host do Redis (no Docker, use `redis`) |
+| `REDIS_PASSWORD` | vazio | Senha do Redis. Obrigatória em produção |
+| `FRONTEND_URL` | `http://localhost:5173` | URL do painel, usada nos links enviados por e-mail |
+| `HEARTBEAT_JOBS_URL` | vazio | URL de ping dos jobs (ver Produção) |
 | `WHATSAPP_TOKEN` | vazio | Token da WhatsApp Cloud API. Vazio = simulado no log |
 | `WHATSAPP_VERIFY_TOKEN` | `dev-verify-token` | Token de verificação do webhook |
 | `WHATSAPP_APP_SECRET` | vazio | Segredo do app Meta. Se definido, a assinatura do webhook é exigida |
@@ -228,7 +306,7 @@ Erros voltam como `{"error": "mensagem"}` com o status HTTP adequado.
    **templates aprovados pela Meta**. Hoje elas saem como texto livre, que só chega se o cliente falou com o número nas últimas 24 h.
 2. **Dúvidas do bot:** respondidas por regras simples (preço, horário, endereço, contato). Para IA, crie outra implementação de `FaqAnswerer`.
 3. **Jobs em segundo plano:** pensados para **uma** instância da API. Com várias, use um bloqueio distribuído (ShedLock).
-4. **Sem limite de tentativas de login** (brute force).
+4. **Limite de tentativas por IP** (login, cadastro, códigos) depende do Redis e do IP real: atrás de proxy, use o perfil `prod`.
 5. **Autenticação própria** (JWT com JDK puro) para evitar dependências. Para algo maior, considere o Spring Security.
 6. **Cobrança do sistema** (assinatura) e período de teste ainda não existem.
 7. **Autônomo:** precisa de dois e-mails diferentes (um para o dono, outro para o profissional), porque o login é pelo e-mail.

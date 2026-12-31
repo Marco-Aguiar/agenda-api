@@ -1,0 +1,94 @@
+# Produção. Lê os valores de deploy/.env (copie de deploy/.env.example). Uso:
+#   docker compose -f deploy/docker-compose.prod.yml up -d --build
+# Banco e Redis não publicam porta e ficam numa rede sem saída para a internet.
+# A API só escuta em 127.0.0.1 do host: quem a expõe é o proxy HTTPS (Caddy/nginx) da máquina.
+name: agenda
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: agenda
+      POSTGRES_USER: ${DB_OWNER_USER:-agenda_owner}
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?defina DB_OWNER_PASSWORD em deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # A senha chega por variável de ambiente, não pela linha de comando (que apareceria no `ps`).
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?defina REDIS_PASSWORD em deploy/.env}
+    volumes:
+      - redisdata:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://db:5432/agenda
+      DB_OWNER_USER: ${DB_OWNER_USER:-agenda_owner}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?}
+      DB_APP_USER: agenda_app
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?defina DB_APP_PASSWORD em deploy/.env}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET em deploy/.env}
+      FRONTEND_URL: ${FRONTEND_URL:?defina FRONTEND_URL em deploy/.env}
+      CORS_ORIGINS: ${CORS_ORIGINS:?defina CORS_ORIGINS em deploy/.env}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:?defina WHATSAPP_TOKEN em deploy/.env}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:?defina WHATSAPP_VERIFY_TOKEN em deploy/.env}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:?defina WHATSAPP_APP_SECRET em deploy/.env}
+      WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v21.0}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?defina GOOGLE_CLIENT_ID em deploy/.env}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?defina GOOGLE_CLIENT_SECRET em deploy/.env}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:?defina GOOGLE_REDIRECT_URI em deploy/.env}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+      HEARTBEAT_JOBS_URL: ${HEARTBEAT_JOBS_URL:-}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    networks: [internal, edge]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  # Sem rota para fora: só os três serviços se falam aqui.
+  internal:
+    internal: true
+  # Saída da API para Meta, Google, SMTP e heartbeat, e entrada pelo proxy do host.
+  edge:
