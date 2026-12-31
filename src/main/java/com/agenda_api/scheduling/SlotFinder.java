@@ -3,7 +3,6 @@ package com.agenda_api.scheduling;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -13,8 +12,8 @@ import java.util.UUID;
  * Responde "este horário está disponível?" e, se não estiver, sugere outros.
  * Regras: sugestões sempre posteriores ao horário pedido; o profissional preferido tem prioridade
  * nos 7 dias seguintes ao pedido e, depois disso (ou se faltarem horários), vale qualquer profissional;
- * em "qualquer disponível", vence o horário livre mais cedo e, no empate, quem tem menos
- * atendimentos no dia.
+ * em "qualquer disponível", vence o horário livre mais cedo e, entre os livres no mesmo horário,
+ * quem vem primeiro na lista de agendas (quem chama passa a lista na ordem do rodízio).
  */
 public final class SlotFinder {
 
@@ -34,7 +33,7 @@ public final class SlotFinder {
     private SlotFinder() {}
 
     /**
-     * @param agendas   profissionais que realizam o serviço, na ordem de desempate final
+     * @param agendas   profissionais que realizam o serviço, na ordem do rodízio (o primeiro livre vence)
      * @param preferred profissional escolhido pelo cliente, ou null para "qualquer disponível"
      */
     public static Result search(List<ProfessionalAgenda> agendas, UUID preferred, Instant requested, Instant now) {
@@ -60,7 +59,7 @@ public final class SlotFinder {
         return exact ? new Result(first, List.of()) : new Result(null, List.copyOf(found));
     }
 
-    /** Os primeiros horários distintos entre todos os profissionais, com desempate por carga do dia. */
+    /** Os primeiros horários distintos entre todos os profissionais; no mesmo horário, vence a ordem da lista. */
     private static List<Slot> earliestAcross(List<ProfessionalAgenda> agendas, Instant from, Instant now, int limit) {
         Map<Instant, List<ProfessionalAgenda>> byStart = new TreeMap<>();
         for (ProfessionalAgenda a : agendas) {
@@ -71,15 +70,8 @@ public final class SlotFinder {
         List<Slot> out = new ArrayList<>();
         for (Map.Entry<Instant, List<ProfessionalAgenda>> e : byStart.entrySet()) {
             if (out.size() == limit) break;
-            ProfessionalAgenda pick = e.getValue().stream()
-                    .min(Comparator.comparingLong(a -> bookingsOnDay(a, e.getKey()))).orElseThrow();
-            out.add(new Slot(pick.professionalId(), e.getKey()));
+            out.add(new Slot(e.getValue().get(0).professionalId(), e.getKey()));
         }
         return out;
-    }
-
-    private static long bookingsOnDay(ProfessionalAgenda a, Instant start) {
-        var day = start.atZone(a.zone()).toLocalDate();
-        return a.booked().stream().filter(b -> b.start().atZone(a.zone()).toLocalDate().equals(day)).count();
     }
 }

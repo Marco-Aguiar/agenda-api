@@ -250,8 +250,10 @@ public class BotService {
                 ? "Esse horário está livre! Confirma?\n" : "Esse horário não está livre. Estas são as próximas opções:\n");
         for (int i = 0; i < options.size(); i++) {
             SlotFinder.Slot s = options.get(i);
-            sb.append(i + 1).append(" - ").append(MessageTemplates.when(s.start(), ctx.zone)).append(" com ")
-                    .append(names.get(s.professionalId())).append("\n");
+            sb.append(i + 1).append(" - ").append(MessageTemplates.when(s.start(), ctx.zone));
+            // Sem preferência, o profissional é definido pelo rodízio ao agendar: não prometemos um nome aqui.
+            if (preferred != null) sb.append(" com ").append(names.get(s.professionalId()));
+            sb.append("\n");
         }
         sb.append("0 - Informar outra data e hora");
         ctx.replies.add(sb.toString());
@@ -269,14 +271,17 @@ public class BotService {
             return;
         }
         String[] parts = options.get(n - 1).split("\\|");
-        UUID professionalId = UUID.fromString(parts[0]);
         Instant start = Instant.parse(parts[1]);
+        String prof = ctx.data.get("prof");
+        // "Qualquer profissional": vai nulo para o rodízio escolher (e contar a vez) na confirmação.
+        UUID professionalId = prof == null || prof.equals(ANY) ? null : UUID.fromString(parts[0]);
         UUID itemId = UUID.fromString(ctx.data.get("item"));
         Customer customer = customers.findOrCreate(ctx.profileName, null, ctx.phone);
 
         String when = MessageTemplates.when(start, ctx.zone);
         if (ctx.data.has("appt")) {
-            appointments.reschedule(customer.getId(), UUID.fromString(ctx.data.get("appt")), start, professionalId, false);
+            appointments.reschedule(customer.getId(), UUID.fromString(ctx.data.get("appt")), start,
+                    UUID.fromString(parts[0]), false);
             ctx.replies.add("Remarcado para *" + when + "*. Até lá!");
         } else {
             Appointment a = booking.placeConfirmed(customer, itemId, professionalId, start, AppointmentSource.WHATSAPP, null);

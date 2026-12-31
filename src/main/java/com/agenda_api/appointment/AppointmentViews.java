@@ -52,7 +52,7 @@ public class AppointmentViews {
                     a.getCustomerId(), c.get(a.getCustomerId()).getName(), c.get(a.getCustomerId()).getPhone(),
                     a.getServiceId(), s.get(a.getServiceId()).getName(), a.getPriceCents(), a.isCountsAsAbsence(),
                     a.getSource(), paymentStatus, payment == null ? null : payment.getPaidCents(),
-                    payment == null ? null : payment.getMethod());
+                    payment == null ? null : payment.getMethod(), a.isViaRotation());
         }).toList();
     }
 

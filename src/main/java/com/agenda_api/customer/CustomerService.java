@@ -179,6 +179,12 @@ public class CustomerService {
         return CustomerResponse.from(c, levelOf(c), blocked);
     }
 
+    /** Cliente que o usuário logado pode ver: dono/gerente, todos; profissional, só quem já atendeu. */
+    @Transactional(readOnly = true)
+    public Customer requireVisible(UUID id) {
+        return visible(id);
+    }
+
     private Customer visible(UUID id) {
         CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         Customer c = require(id);

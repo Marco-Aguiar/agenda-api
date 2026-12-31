@@ -9,6 +9,7 @@ import com.agenda_api.professional.ServiceOffer;
 import com.agenda_api.professional.ServiceOfferRepository;
 import com.agenda_api.professional.WorkWindowEntity;
 import com.agenda_api.professional.WorkWindowRepository;
+import com.agenda_api.rotation.RotationService;
 import com.agenda_api.scheduling.AvailabilityCalculator;
 import com.agenda_api.scheduling.ProfessionalAgenda;
 import com.agenda_api.scheduling.ProfessionalAgenda.BookedPeriod;
@@ -25,7 +26,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,11 +44,13 @@ public class AvailabilityService {
     private final WorkWindowRepository windows;
     private final ScheduleExceptionRepository exceptions;
     private final AppointmentRepository appointments;
+    private final RotationService rotation;
     private final Clock clock;
 
     public AvailabilityService(TenantService tenants, ProfessionalRepository professionals, ServiceOfferRepository offers,
                                WorkWindowRepository windows, ScheduleExceptionRepository exceptions,
-                               AppointmentRepository appointments, Clock clock) {
+                               AppointmentRepository appointments, RotationService rotation, Clock clock) {
+        this.rotation = rotation;
         this.tenants = tenants;
         this.professionals = professionals;
         this.offers = offers;
@@ -122,11 +124,13 @@ public class AvailabilityService {
 
         Map<UUID, ServiceOffer> offerByProfessional = offers.findByServiceIdAndActiveTrue(itemId).stream()
                 .collect(Collectors.toMap(ServiceOffer::getProfessionalId, o -> o));
-        List<Professional> active = professionals.findAllById(offerByProfessional.keySet()).stream()
-                .filter(Professional::isActive)
-                .sorted(Comparator.comparing(Professional::getDisplayName)).toList();
-        if (active.isEmpty()) return List.of();
-        List<UUID> ids = active.stream().map(Professional::getId).toList();
+        Map<UUID, Professional> activeById = professionals.findAllById(offerByProfessional.keySet()).stream()
+                .filter(Professional::isActive).collect(Collectors.toMap(Professional::getId, p -> p));
+        if (activeById.isEmpty()) return List.of();
+        // Ordem do rodízio: em "qualquer disponível", o SlotFinder fica com o primeiro da lista que
+        // estiver livre no horário. É a mesma ordem na consulta de horários e na reserva.
+        List<UUID> ids = rotation.order(activeById.keySet());
+        List<Professional> active = ids.stream().map(activeById::get).toList();
 
         Map<UUID, List<WorkWindowEntity>> windowsBy = windows.findByProfessionalIdIn(ids).stream()
                 .collect(Collectors.groupingBy(WorkWindowEntity::getProfessionalId));

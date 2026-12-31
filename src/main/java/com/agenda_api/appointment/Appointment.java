@@ -70,6 +70,14 @@ public class Appointment {
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    /** O cliente não escolheu profissional: quem atende foi definido pela fila do rodízio. */
+    @Column(name = "via_rotation", nullable = false, updatable = false)
+    private boolean viaRotation;
+
+    /** Quando este agendamento, já confirmado, avançou o contador do rodízio. Nunca é limpo. */
+    @Column(name = "rotation_counted_at")
+    private Instant rotationCountedAt;
+
     @Column(name = "google_event_id")
     private String googleEventId;
 
@@ -121,6 +129,11 @@ public class Appointment {
     public UUID getRescheduledFrom() { return rescheduledFrom; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+
+    public boolean isViaRotation() { return viaRotation; }
+    public Instant getRotationCountedAt() { return rotationCountedAt; }
+    public void setViaRotation(boolean viaRotation) { this.viaRotation = viaRotation; }
+    public void markRotationCounted(Instant now) { this.rotationCountedAt = now; }
 
     public String getGoogleEventId() { return googleEventId; }
     public void setGoogleEventId(String googleEventId) { this.googleEventId = googleEventId; }

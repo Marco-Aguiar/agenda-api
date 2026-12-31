@@ -120,11 +120,12 @@ class SlotFinderTest {
     }
 
     @Test
-    void qualquerDisponivelEmpateVaiParaQuemTemMenosAtendimentosNoDia() {
+    void qualquerDisponivelEmpateVaiParaOPrimeiroDaOrdemDoRodizio() {
         var joao = agenda(JOAO, List.of(booked("2027-01-12T18:00:00Z", "2027-01-12T18:30:00Z")));
         var pedro = agenda(PEDRO, List.of());
-        var r = SlotFinder.search(List.of(joao, pedro), null, Instant.parse("2027-01-12T13:00:00Z"), NOW);
-        assertEquals(new SlotFinder.Slot(PEDRO, Instant.parse("2027-01-12T13:00:00Z")), r.exact());
+        Instant at = Instant.parse("2027-01-12T13:00:00Z");
+        assertEquals(new SlotFinder.Slot(JOAO, at), SlotFinder.search(List.of(joao, pedro), null, at, NOW).exact());
+        assertEquals(new SlotFinder.Slot(PEDRO, at), SlotFinder.search(List.of(pedro, joao), null, at, NOW).exact());
     }
 
     @Test

@@ -279,6 +279,9 @@ Autenticação por `Authorization: Bearer <token>`. Papéis: **OWNER** (dono), *
 | `GET /api/finance/report?from&to&professionalId` | dono/gerente (todos); profissional (só o próprio) | Recebido, parte do profissional, parte da casa, ticket médio |
 | `GET /api/customers` · `GET /{id}` · `POST /{id}/block` · `POST /{id}/unblock` | dono, gerente, profissional | Clientes e bloqueio |
 | `GET /api/customers/{id}/summary` · `GET /api/customers/{id}/appointments` | dono, gerente, profissional (só os dele) | Ficha (visitas, faltas, gasto) e histórico do cliente |
+| `GET /api/rotation` | dono, gerente | Fila do rodízio: ordem, contadores e quem é o próximo |
+| `GET /api/customers/inactive?days&sort&includeNeverVisited&recontactDays` | dono, gerente, profissional (só quem atendeu) | Clientes sumidos para reativação |
+| `POST /api/customers/{id}/reactivation/contact` · `PUT .../opt-out` · `GET /api/customers/{id}/reactivation` | dono, gerente, profissional (só quem atendeu) | Marca contatado · não quer ser chamado · situação |
 | `GET /api/notifications` · `POST /{id}/read` | dono, gerente, profissional | Sino do painel |
 | `GET /api/public/{slug}` | aberto | Vitrine (cacheado no Redis) |
 | `GET /api/public/{slug}/availability?itemId&professionalId&at` | aberto | Horário livre? Sugestões |
@@ -298,6 +301,27 @@ Erros voltam como `{"error": "mensagem"}` com o status HTTP adequado.
 
 O contrato completo de pagamento, comissão, financeiro e ficha do cliente (payloads, respostas e erros) está em
 [docs/contrato-financeiro.md](docs/contrato-financeiro.md).
+
+O contrato do rodízio e dos clientes sumidos está em
+[docs/contrato-rodizio-reativacao.md](docs/contrato-rodizio-reativacao.md).
+
+## Rodízio justo
+
+- Cliente **sem profissional preferido** vai para o próximo da fila entre quem pode atender aquele serviço e horário.
+  Cliente que **escolhe** profissional não passa pela fila e não conta.
+- A fila fica em `rotation_queue` (uma linha por profissional). Ordem: menor `entry_credit + turns` (+ reservas pendentes);
+  no empate, quem está há mais tempo sem receber. Quem não pode atender o horário é pulado sem perder o lugar.
+- O contador só avança na **confirmação** e nunca volta: cancelar ou remarcar não devolve a vez.
+  Auditoria: `turns` = quantidade de `appointments` do profissional com `rotation_counted_at` preenchido.
+- Profissional novo ou reativado entra no nível de quem menos recebeu, no fim do empate.
+- Cada escolha trava a fila do estabelecimento (advisory lock) até o fim da transação, e a constraint de
+  sobreposição continua valendo: duas confirmações simultâneas não pegam a mesma vez nem o mesmo horário.
+
+## Clientes sumidos
+
+`GET /api/customers/inactive` lista quem não tem visita concluída há X dias (padrão 45), sem bloqueados, sem quem tem
+agendamento futuro confirmado e sem quem pediu para não ser chamado. A equipe marca "contatado" (quem/quando) e o cliente
+some da lista por 30 dias. **Nenhuma mensagem é enviada automaticamente.**
 
 ## Veio/pagou, comissão e financeiro
 

@@ -16,13 +16,14 @@ public final class AppointmentDtos {
 
     /**
      * Visão do painel (dono e profissional). paymentStatus é null fora de COMPLETED;
-     * paidCents e paymentMethod só vêm quando paymentStatus = PAID.
+     * paidCents e paymentMethod só vêm quando paymentStatus = PAID. viaRotation: o cliente não escolheu
+     * profissional e quem atende foi definido pelo rodízio.
      */
     public record AppointmentView(UUID id, AppointmentStatus status, Instant startAt, Instant endAt,
                                   UUID professionalId, String professionalName, UUID customerId, String customerName,
                                   String customerPhone, UUID serviceId, String serviceName, int priceCents,
                                   boolean countsAsAbsence, AppointmentSource source, PaymentStatus paymentStatus,
-                                  Integer paidCents, PaymentMethod paymentMethod) {}
+                                  Integer paidCents, PaymentMethod paymentMethod, boolean viaRotation) {}
 
     /**
      * Corpo opcional de /complete. attended=false registra falta (sem pagamento). Com paidCents e

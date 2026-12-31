@@ -78,6 +78,15 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID> 
 
     long countByCustomerIdAndStatus(UUID customerId, AppointmentStatus status);
 
+    /** Linhas: professionalId, reservas de rodízio ainda dentro do prazo (vez provisória). */
+    @Query("""
+            select a.professionalId, count(a) from Appointment a
+            where a.viaRotation = true and a.status = com.agenda_api.appointment.AppointmentStatus.HOLD
+              and a.holdExpiresAt > :now
+            group by a.professionalId
+            """)
+    List<Object[]> countPendingRotationHolds(@Param("now") Instant now);
+
     /** Linhas: status, quantidade, início mais recente. professionalId nulo = todos. */
     @Query("""
             select a.status, count(a), max(a.startAt) from Appointment a

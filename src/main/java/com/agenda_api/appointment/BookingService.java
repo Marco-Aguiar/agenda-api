@@ -13,6 +13,7 @@ import com.agenda_api.notification.WhatsAppTemplateConfig;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.professional.ServiceOffer;
+import com.agenda_api.rotation.RotationService;
 import com.agenda_api.scheduling.SlotFinder;
 import com.agenda_api.tenant.Tenant;
 import com.agenda_api.tenant.TenantService;
@@ -47,12 +48,15 @@ public class BookingService {
     private final NotificationService notifications;
     private final TenantService tenants;
     private final com.agenda_api.integration.GoogleCalendarClient googleCalendar;
+    private final RotationService rotation;
     private final Clock clock;
 
     public BookingService(AppointmentRepository appointments, AvailabilityService availability, CatalogService catalog,
                           CustomerService customers, ProfessionalRepository professionals,
                           VerificationService verification, NotificationService notifications, TenantService tenants,
-                          com.agenda_api.integration.GoogleCalendarClient googleCalendar, Clock clock) {
+                          com.agenda_api.integration.GoogleCalendarClient googleCalendar,
+                          RotationService rotation, Clock clock) {
+        this.rotation = rotation;
         this.appointments = appointments;
         this.availability = availability;
         this.catalog = catalog;
@@ -110,6 +114,11 @@ public class BookingService {
 
         a.confirm(now);
         customer.markPhoneVerified(now);
+        // Reserva sem preferência: o profissional foi escolhido na reserva; a vez só conta agora.
+        if (a.isViaRotation()) {
+            rotation.lock();
+            rotation.countTurn(a);
+        }
         appointments.saveAndFlush(a);
         notifyNewBooking(a, customer, true, true);
         return a;
@@ -201,6 +210,10 @@ public class BookingService {
                 && appointments.countActiveByCustomer(customer.getId(), now) >= MAX_ACTIVE_APPOINTMENTS) {
             throw ApiException.conflict("Você já tem " + MAX_ACTIVE_APPOINTMENTS + " agendamentos ativos");
         }
+        // Sem profissional escolhido, quem decide é o rodízio. A fila fica travada até o fim da
+        // transação: duas escolhas simultâneas não leem a mesma ordem nem pegam a mesma vez.
+        boolean viaRotation = preferredProfessionalId == null;
+        if (viaRotation) rotation.lock();
         appointments.deleteExpiredHolds(now); // libera horários de reservas vencidas
         appointments.flush();
 
@@ -232,6 +245,8 @@ public class BookingService {
                 offer.getPriceCents());
         if (hold) a.setHoldExpiresAt(now.plus(HOLD_TTL));
         a.setRescheduledFrom(rescheduledFrom);
+        a.setViaRotation(viaRotation);
+        if (!hold) rotation.countTurn(a); // reserva (hold) só conta quando for confirmada
         try {
             return appointments.saveAndFlush(a);
         } catch (DataIntegrityViolationException e) {

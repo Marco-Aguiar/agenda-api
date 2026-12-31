@@ -38,6 +38,13 @@ public class Customer {
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
 
+    /** Pediu para não ser chamado em reativação. Nulo = pode ser chamado. */
+    @Column(name = "reactivation_opt_out_at")
+    private Instant reactivationOptOutAt;
+
+    @Column(name = "reactivation_opt_out_by")
+    private UUID reactivationOptOutBy;
+
     protected Customer() {}
 
     public Customer(UUID tenantId, String name, String email, String phone) {
@@ -60,4 +67,12 @@ public class Customer {
     public void setEmail(String email) { this.email = email; }
     public void markPhoneVerified(Instant at) { this.phoneVerifiedAt = at; }
     public void addAbsence() { this.absenceCount++; }
+
+    public Instant getReactivationOptOutAt() { return reactivationOptOutAt; }
+    public UUID getReactivationOptOutBy() { return reactivationOptOutBy; }
+
+    public void setReactivationOptOut(Instant at, UUID by) {
+        this.reactivationOptOutAt = at;
+        this.reactivationOptOutBy = by;
+    }
 }

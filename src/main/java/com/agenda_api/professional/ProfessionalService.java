@@ -21,6 +21,7 @@ import com.agenda_api.professional.ProfessionalDtos.ProfessionalView;
 import com.agenda_api.professional.ProfessionalDtos.UpdateProfessionalRequest;
 import com.agenda_api.professional.ProfessionalDtos.WorkWindowDto;
 import com.agenda_api.scheduling.ProfessionalAgenda.ExceptionKind;
+import com.agenda_api.rotation.RotationService;
 import com.agenda_api.tenant.TenantService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -52,10 +53,13 @@ public class ProfessionalService {
     private final AppointmentRepository appointments;
     private final CatalogService catalog;
     private final TenantService tenants;
+    private final RotationService rotation;
 
     public ProfessionalService(ProfessionalRepository professionals, UserRepository users, WorkWindowRepository windows,
                                ScheduleExceptionRepository exceptions, ServiceOfferRepository offers,
-                               AppointmentRepository appointments, CatalogService catalog, TenantService tenants) {
+                               AppointmentRepository appointments, CatalogService catalog, TenantService tenants,
+                               RotationService rotation) {
+        this.rotation = rotation;
         this.professionals = professionals;
         this.users = users;
         this.windows = windows;
@@ -84,6 +88,7 @@ public class ProfessionalService {
             UserAccount user = users.saveAndFlush(new UserAccount(tenantId, Role.PROFESSIONAL, r.displayName().trim(),
                     email, phone, PasswordHasher.hash(r.password())));
             Professional p = professionals.saveAndFlush(new Professional(tenantId, user.getId(), r.displayName().trim()));
+            rotation.enter(p.getId());
             return view(p, user.getEmail());
         } catch (DataIntegrityViolationException e) {
             throw ApiException.conflict("Este e-mail já está cadastrado");
@@ -107,12 +112,14 @@ public class ProfessionalService {
             if (!p.isActive()) {
                 p.setActive(true);
                 professionals.saveAndFlush(p);
+                rotation.enter(p.getId());
             }
             return view(p, owner.getEmail());
         }
         String name = displayName == null || displayName.isBlank() ? owner.getName() : displayName.trim();
         Professional p = professionals.saveAndFlush(
                 new Professional(TenantContext.require(), owner.getId(), name));
+        rotation.enter(p.getId());
         return view(p, owner.getEmail());
     }
 
@@ -149,7 +156,13 @@ public class ProfessionalService {
         }
         if (r.active() != null) {
             CurrentUser.requireRole(Role.OWNER);
+            boolean reactivated = r.active() && !p.isActive();
             p.setActive(r.active());
+            if (reactivated) {
+                // Volta para a fila do rodízio no nível atual, sem cobrar o período em que esteve fora.
+                professionals.saveAndFlush(p);
+                rotation.enter(p.getId());
+            }
             // Desativar o profissional também revoga o login dele. O dono que também
             // atende mantém o acesso de dono mesmo com o perfil profissional inativo.
             users.findById(p.getUserId())
