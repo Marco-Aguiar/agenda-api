@@ -27,5 +27,5 @@ public final class ReactivationDtos {
     public record OptOutRequest(Boolean optOut) {}
 
     public record ReactivationStatus(UUID customerId, boolean optOut, Instant optOutAt, String optOutByName,
-                                     List<ContactView> contacts) {}
+                                     Instant lastContactAt, List<ContactView> contacts) {}
 }

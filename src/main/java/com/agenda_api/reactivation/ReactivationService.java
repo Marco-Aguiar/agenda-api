@@ -144,7 +144,8 @@ public class ReactivationService {
         if (c.getReactivationOptOutBy() != null) userIds.add(c.getReactivationOptOutBy());
         Map<UUID, String> names = userNames(userIds);
         return new ReactivationStatus(c.getId(), c.getReactivationOptOutAt() != null, c.getReactivationOptOutAt(),
-                names.get(c.getReactivationOptOutBy()), list.stream().map(rc -> view(rc, names)).toList());
+                names.get(c.getReactivationOptOutBy()),
+                list.isEmpty() ? null : list.get(0).getContactedAt(), list.stream().map(rc -> view(rc, names)).toList());
     }
 
     private static ContactView view(ReactivationContact rc, Map<UUID, String> names) {

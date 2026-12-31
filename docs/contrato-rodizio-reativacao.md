@@ -196,6 +196,7 @@ Situação de reativação do cliente, para a ficha.
 
 ```json
 { "customerId": "…", "optOut": false, "optOutAt": null, "optOutByName": null,
+  "lastContactAt": "2027-01-10T15:31:40Z",
   "contacts": [
     { "id": "…", "contactedAt": "2027-01-10T15:31:40Z", "contactedBy": "…",
       "contactedByName": "Ana", "note": null }
@@ -203,3 +204,10 @@ Situação de reativação do cliente, para a ficha.
 ```
 
 `contacts` vem do mais recente para o mais antigo.
+
+**Na ficha do cliente**, chame este endpoint junto com `/summary` (que não traz estes dados):
+
+- `optOut`, `optOutAt`, `optOutByName` (quem marcou) e `lastContactAt` (nulo se nunca foi contatado).
+- Para alternar, use o `PUT .../opt-out`, que devolve este mesmo objeto. Esconda o "desfazer" para o profissional
+  (a API responde `403`).
+- Cliente que o profissional nunca atendeu responde `403`.

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -432,6 +433,81 @@ class FinanceIntegrationTest {
         assertThat(api.sqlAsApp(tenantB, count)).isEqualTo("1");
     }
 
+    // ------------------------------------------------------------------ pagamentos pendentes
+
+    @Test
+    void pendentesDoMaisAntigoAoMaisRecenteComTotais() throws Exception {
+        LocalDate day = window();
+        Staff pro = professional(ownerA, "40");
+        String customer = customer(tenantA);
+        // criados fora de ordem de propósito
+        String recent = appointment(tenantA, pro.id(), customer, serviceA2, day.plusDays(5), "COMPLETED", 3000);
+        String old = appointment(tenantA, pro.id(), customer, serviceA, day, "COMPLETED", 5000);
+        pay(appointment(tenantA, pro.id(), customer, serviceA, day.plusDays(1), "CONFIRMED", 7000), ownerA, 7000, "PIX");
+        appointment(tenantA, pro.id(), customer, serviceA, day.plusDays(2), "NO_SHOW", 7000);
+        appointment(tenantA, pro.id(), customer, serviceA, day.plusDays(3), "CANCELLED", 7000);
+        appointment(tenantA, pro.id(), customer, serviceA, LocalDate.now(ZoneOffset.UTC).plusDays(5), "CONFIRMED", 7000);
+
+        Object all = pending(ownerA, "?professionalId=" + pro.id());
+        assertThat((List<?>) Json.path(all, "items")).hasSize(2);
+        assertThat(Json.path(all, "totalCount")).isEqualTo(2L);
+        assertThat(Json.path(all, "totalPriceCents")).isEqualTo(8000L);
+        assertThat(Json.path(all, "items", 0, "appointmentId")).isEqualTo(old);
+        assertThat(Json.path(all, "items", 1, "appointmentId")).isEqualTo(recent);
+        assertThat((String) Json.path(all, "items", 0, "startAt")).startsWith(day + "T15:00");
+        assertThat(Json.path(all, "items", 0, "customerId")).isEqualTo(customer);
+        assertThat((String) Json.path(all, "items", 0, "customerName")).startsWith("Cliente ");
+        assertThat((String) Json.path(all, "items", 0, "customerPhone")).startsWith("+55119");
+        assertThat(Json.path(all, "items", 0, "serviceName")).isEqualTo("Corte");
+        assertThat(Json.path(all, "items", 0, "professionalId")).isEqualTo(pro.id());
+        assertThat((String) Json.path(all, "items", 0, "professionalName")).startsWith("Pro ");
+        assertThat(Json.path(all, "items", 0, "priceCents")).isEqualTo(5000L);
+        assertThat(Json.path(all, "items", 0, "daysPending")).isEqualTo(
+                Duration.between(day.atTime(15, 0).toInstant(ZoneOffset.UTC), Instant.now()).toDays());
+
+        Object second = pending(ownerA, "?professionalId=" + pro.id() + "&page=1&size=1");
+        assertThat((List<?>) Json.path(second, "items")).hasSize(1);
+        assertThat(Json.path(second, "items", 0, "appointmentId")).isEqualTo(recent);
+        assertThat(Json.path(second, "totalCount")).isEqualTo(2L);
+        assertThat(Json.path(second, "totalPriceCents")).isEqualTo(8000L);
+        assertThat(Json.path(pending(ownerA, "?size=1000"), "size")).isEqualTo(100L);
+
+        // pendente não é receita; confirmado o pagamento, sai da lista
+        assertThat(Json.path(report(ownerA, day, pro.id()), "totalReceivedCents")).isEqualTo(7000L);
+        api.json(200, "PUT", "/api/appointments/" + old + "/payment", ownerA, "{\"paidCents\":5000,\"paymentMethod\":\"PIX\"}");
+        assertThat(Json.path(pending(ownerA, "?professionalId=" + pro.id()), "totalPriceCents")).isEqualTo(3000L);
+    }
+
+    @Test
+    void pendentesRespeitamPapelEEstabelecimento() throws Exception {
+        LocalDate day = window();
+        Staff ana = professional(ownerA, "40");
+        Staff bia = professional(ownerA, "50");
+        String ofAna = appointment(tenantA, ana.id(), customer(tenantA), serviceA, day, "COMPLETED", 5000);
+        String ofBia = appointment(tenantA, bia.id(), customer(tenantA), serviceA, day, "COMPLETED", 8000);
+
+        Object own = pending(ana.token(), "");
+        assertThat((List<?>) Json.path(own, "items")).hasSize(1);
+        assertThat(Json.path(own, "items", 0, "appointmentId")).isEqualTo(ofAna);
+        assertThat(Json.path(own, "totalCount")).isEqualTo(1L);
+        assertThat(Json.path(own, "totalPriceCents")).isEqualTo(5000L);
+        assertError(403, "seu próprio financeiro", "GET", "/api/finance/pending-payments?professionalId=" + bia.id(),
+                ana.token(), null);
+
+        // sem filtro, o dono vê o estabelecimento inteiro
+        Object all = pending(ownerA, "?size=100");
+        assertThat(api.send("GET", "/api/finance/pending-payments?size=100", ownerA, null).body()).contains(ofAna, ofBia);
+        assertThat(String.valueOf(Json.path(all, "totalCount"))).isEqualTo(api.sql(
+                "SELECT count(*) FROM appointments a WHERE a.tenant_id = '" + tenantA + "' AND a.status = 'COMPLETED' "
+                        + "AND NOT EXISTS (SELECT 1 FROM appointment_payments p WHERE p.appointment_id = a.id "
+                        + "AND p.superseded_at IS NULL)"));
+
+        assertThat(api.send("GET", "/api/finance/pending-payments?size=100", ownerB, null).body()).doesNotContain(ofAna, ofBia);
+        assertThat(Json.path(pending(ownerB, "?professionalId=" + ana.id()), "totalCount")).isEqualTo(0L);
+        assertThat(api.send("GET", "/api/finance/pending-payments", null, null).statusCode()).isEqualTo(401);
+        assertError(400, "Requisição inválida", "GET", "/api/finance/pending-payments?professionalId=abc", ownerA, null);
+    }
+
     // ------------------------------------------------------------------ apoio
 
     /** Janela de 10 dias no passado, exclusiva de cada teste. */
@@ -442,6 +518,10 @@ class FinanceIntegrationTest {
     private static Object report(String token, LocalDate day, String professionalId) throws Exception {
         return api.json(200, "GET", "/api/finance/report?from=" + day + "&to=" + day.plusDays(9)
                 + (professionalId == null ? "" : "&professionalId=" + professionalId), token, null);
+    }
+
+    private static Object pending(String token, String query) throws Exception {
+        return api.json(200, "GET", "/api/finance/pending-payments" + query, token, null);
     }
 
     private static void pay(String appointment, String token, int cents, String method) throws Exception {

@@ -195,3 +195,41 @@ profissional, status e `paidCents` quando houver. Inclui agendamentos futuros co
 Permissão dos itens 6 e 7: dono e gerente veem tudo. O profissional só abre cliente que já atendeu
 (senão `403 Este cliente não é seu`) e, nesse caso, **números e lista consideram só os atendimentos dele**.
 `404 Cliente não encontrado` para id inexistente ou de outro estabelecimento.
+
+## `GET /api/finance/pending-payments`
+
+Atendimentos `COMPLETED` sem pagamento confirmado (`paymentStatus = PENDING`), de qualquer data, do mais antigo para o
+mais recente. Dono e gerente veem o estabelecimento inteiro; o profissional, só os próprios.
+
+| Parâmetro | Padrão | Observação |
+|---|---|---|
+| `page` | `0` | começa em zero |
+| `size` | `20` | ajustado para o intervalo 1–100 (a resposta informa o valor usado) |
+| `professionalId` | todos | filtro para dono/gerente; o profissional só pode informar o próprio |
+
+```json
+{
+  "items": [
+    {
+      "appointmentId": "…", "startAt": "2026-11-02T15:00:00Z",
+      "customerId": "…", "customerName": "João", "customerPhone": "+5511999990000",
+      "serviceId": "…", "serviceName": "Corte",
+      "professionalId": "…", "professionalName": "Ana",
+      "priceCents": 5000, "daysPending": 58
+    }
+  ],
+  "page": 0, "size": 20, "totalCount": 1, "totalPriceCents": 5000
+}
+```
+
+- `daysPending`: períodos completos de 24h desde `startAt` (atendimento de hoje = `0`).
+- `totalCount` e `totalPriceCents` consideram todos os pendentes do filtro, não só a página. `totalPriceCents` é a soma
+  dos preços dos serviços, **não é receita**: nada disso entra em `/api/finance/report`.
+- Para resolver um item: `PUT /api/appointments/{id}/payment` (veio e pagou) ou `POST /api/appointments/{id}/no-show`
+  (faltou).
+
+| Status | `error` |
+|---|---|
+| `400` | `Requisição inválida…` (parâmetro malformado) |
+| `401` | sem sessão |
+| `403` | `Você só pode ver o seu próprio financeiro` |

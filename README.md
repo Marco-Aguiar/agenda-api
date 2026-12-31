@@ -277,6 +277,7 @@ Autenticação por cookie de sessão HttpOnly (`agenda_session` da equipe, `agen
 | `PUT /api/appointments/{id}/payment` · `GET /api/appointments/{id}/payments` | confirmar: equipe; corrigir: dono/gerente | Confirma ou corrige o pagamento · histórico de versões |
 | `PUT /api/professionals/{id}/commission` | dono | Percentual de comissão do profissional |
 | `GET /api/finance/report?from&to&professionalId` | dono/gerente (todos); profissional (só o próprio) | Recebido, parte do profissional, parte da casa, ticket médio |
+| `GET /api/finance/pending-payments?page&size&professionalId` | dono/gerente (todos); profissional (só os próprios) | Concluídos sem pagamento confirmado, com total e soma dos preços |
 | `GET /api/customers` · `GET /{id}` · `POST /{id}/block` · `POST /{id}/unblock` | dono, gerente, profissional | Clientes e bloqueio |
 | `GET /api/customers/{id}/summary` · `GET /api/customers/{id}/appointments` | dono, gerente, profissional (só os dele) | Ficha (visitas, faltas, gasto) e histórico do cliente |
 | `GET /api/rotation` | dono, gerente | Fila do rodízio: ordem, contadores e quem é o próximo |

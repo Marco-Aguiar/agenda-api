@@ -116,4 +116,23 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID> 
                                       @Param("professionalId") UUID professionalId, Pageable pageable);
 
     boolean existsByCustomerIdAndProfessionalId(UUID customerId, UUID professionalId);
+
+    /** Concluídos sem pagamento vigente, de qualquer data, do mais antigo para o mais recente. Tenant pelo RLS. */
+    @Query("""
+            select a from Appointment a
+            where a.status = com.agenda_api.appointment.AppointmentStatus.COMPLETED
+              and (:professionalId is null or a.professionalId = :professionalId)
+              and not exists (select p.id from Payment p where p.appointmentId = a.id and p.supersededAt is null)
+            order by a.startAt, a.id
+            """)
+    List<Appointment> pendingPayments(@Param("professionalId") UUID professionalId, Pageable pageable);
+
+    /** Uma linha: quantidade de pendentes e soma dos preços, com o mesmo critério de pendingPayments. */
+    @Query("""
+            select count(a), coalesce(sum(a.priceCents), 0) from Appointment a
+            where a.status = com.agenda_api.appointment.AppointmentStatus.COMPLETED
+              and (:professionalId is null or a.professionalId = :professionalId)
+              and not exists (select p.id from Payment p where p.appointmentId = a.id and p.supersededAt is null)
+            """)
+    List<Object[]> pendingPaymentTotals(@Param("professionalId") UUID professionalId);
 }

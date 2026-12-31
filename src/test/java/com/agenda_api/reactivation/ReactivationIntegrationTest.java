@@ -147,6 +147,7 @@ class ReactivationIntegrationTest {
         assertThat(Json.path(status, "contacts", 0, "contactedByName")).isEqualTo("Dona A");
         assertThat(Json.path(status, "contacts", 0, "note")).isNull();
         assertThat(Json.path(status, "contacts", 1, "contactedByName")).isEqualTo("Ana");
+        assertThat(Json.path(status, "lastContactAt")).isEqualTo(Json.path(status, "contacts", 0, "contactedAt"));
 
         assertError(400, "no máximo 500", "POST", "/api/customers/" + customer + "/reactivation/contact", owner,
                 "{\"note\":\"" + "x".repeat(501) + "\"}");
@@ -163,6 +164,9 @@ class ReactivationIntegrationTest {
         assertThat(Json.path(out, "optOut")).isEqualTo(true);
         assertThat(Json.path(out, "optOutAt")).isNotNull();
         assertThat(Json.path(out, "optOutByName")).isEqualTo("Ana");
+        assertThat(Json.path(out, "lastContactAt")).isNull();
+        // a ficha lê a situação por este GET
+        assertThat(api.json(200, "GET", "/api/customers/" + customer + "/reactivation", ana.token(), null)).isEqualTo(out);
 
         assertThat(ids(inactive(owner, "?recontactDays=0&days=1&includeNeverVisited=true"))).doesNotContain(customer);
         assertError(409, "pediu para não ser chamado", "POST", "/api/customers/" + customer + "/reactivation/contact", owner, null);

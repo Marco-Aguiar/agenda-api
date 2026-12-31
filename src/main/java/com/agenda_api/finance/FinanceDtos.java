@@ -34,6 +34,15 @@ public final class FinanceDtos {
                                 long averageTicketCents, List<ProfessionalTotals> byProfessional,
                                 List<MethodTotals> byMethod) {}
 
+    /** Atendimento concluído sem pagamento. daysPending: períodos completos de 24h desde o início do atendimento. */
+    public record PendingPayment(UUID appointmentId, Instant startAt, UUID customerId, String customerName,
+                                 String customerPhone, UUID serviceId, String serviceName, UUID professionalId,
+                                 String professionalName, int priceCents, long daysPending) {}
+
+    /** totalCount e totalPriceCents cobrem todos os pendentes do filtro, não só a página. Não é receita. */
+    public record PendingPayments(List<PendingPayment> items, int page, int size, long totalCount,
+                                  long totalPriceCents) {}
+
     /** Média em centavos inteiros, arredondada para o centavo mais próximo. Sem atendimentos, 0. */
     public static long average(long totalCents, long count) {
         return count == 0 ? 0 : (totalCents + count / 2) / count;
