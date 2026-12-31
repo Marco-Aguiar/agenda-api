@@ -12,6 +12,7 @@ import com.agenda_api.catalog.CatalogService;
 import com.agenda_api.common.PhoneNumbers;
 import com.agenda_api.common.error.ApiException;
 import com.agenda_api.common.tenant.TenantContext;
+import com.agenda_api.professional.ProfessionalDtos.UpdateCommissionRequest;
 import com.agenda_api.professional.ProfessionalDtos.CreateProfessionalRequest;
 import com.agenda_api.professional.ProfessionalDtos.ExceptionRequest;
 import com.agenda_api.professional.ProfessionalDtos.ExceptionView;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -157,6 +159,27 @@ public class ProfessionalService {
                         users.saveAndFlush(user);
                     });
         }
+        return view(professionals.saveAndFlush(p), null);
+    }
+
+    /**
+     * Só o dono define a comissão. Vale para os próximos pagamentos confirmados: os já confirmados
+     * guardam o percentual da época.
+     */
+    @Transactional
+    public ProfessionalView updateCommission(UUID id, UpdateCommissionRequest r) {
+        CurrentUser.requireRole(Role.OWNER);
+        Professional p = professionals.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Profissional não encontrado"));
+        BigDecimal percent = r == null ? null : r.commissionPercent();
+        if (percent == null) throw ApiException.badRequest("Informe o percentual de comissão");
+        if (percent.signum() < 0 || percent.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw ApiException.badRequest("A comissão deve ficar entre 0 e 100%");
+        }
+        if (percent.stripTrailingZeros().scale() > 2) {
+            throw ApiException.badRequest("A comissão aceita no máximo 2 casas decimais");
+        }
+        p.setCommissionPercent(percent.setScale(2));
         return view(professionals.saveAndFlush(p), null);
     }
 
@@ -293,6 +316,6 @@ public class ProfessionalService {
     private ProfessionalView view(Professional p, String email) {
         String mail = email != null ? email : users.findById(p.getUserId()).map(UserAccount::getEmail).orElse(null);
         return new ProfessionalView(p.getId(), p.getUserId(), p.getDisplayName(), mail, p.getBufferMin(),
-                p.getSlotStepMin(), p.isActive());
+                p.getSlotStepMin(), p.isActive(), p.getCommissionPercent());
     }
 }

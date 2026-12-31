@@ -3,6 +3,7 @@ package com.agenda_api.professional;
 import jakarta.validation.constraints.Size;
 import com.agenda_api.scheduling.ProfessionalAgenda.ExceptionKind;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -20,7 +21,10 @@ public final class ProfessionalDtos {
     public record UpdateProfessionalRequest(@Size(max = 120) String displayName, Integer bufferMin, Integer slotStepMin, Boolean active) {}
 
     public record ProfessionalView(UUID id, UUID userId, String displayName, String email, int bufferMin,
-                                   int slotStepMin, boolean active) {}
+                                   int slotStepMin, boolean active, BigDecimal commissionPercent) {}
+
+    /** Percentual do profissional sobre o valor pago: 0 a 100, com até 2 casas decimais. */
+    public record UpdateCommissionRequest(BigDecimal commissionPercent) {}
 
     /** weekday: 0 = domingo ... 6 = sábado. Horários em minutos desde 00:00. */
     public record WorkWindowDto(int weekday, int startMin, int endMin) {}

@@ -63,6 +63,13 @@ public class ProfessionalController {
         return service.update(id, request);
     }
 
+    /** Comissão do profissional sobre o valor pago. Só o dono. */
+    @PutMapping("/{id}/commission")
+    public ProfessionalView updateCommission(@PathVariable UUID id,
+                                             @RequestBody ProfessionalDtos.UpdateCommissionRequest request) {
+        return service.updateCommission(id, request);
+    }
+
     @GetMapping("/{id}/work-windows")
     public List<WorkWindowDto> workWindows(@PathVariable UUID id) {
         return service.workWindows(id);

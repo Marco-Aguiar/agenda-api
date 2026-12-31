@@ -1,5 +1,6 @@
 package com.agenda_api.appointment;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -76,6 +77,34 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID> 
     List<Appointment> findConfirmedStartingBetween(@Param("now") Instant now, @Param("until") Instant until);
 
     long countByCustomerIdAndStatus(UUID customerId, AppointmentStatus status);
+
+    /** Linhas: status, quantidade, início mais recente. professionalId nulo = todos. */
+    @Query("""
+            select a.status, count(a), max(a.startAt) from Appointment a
+            where a.customerId = :customerId and (:professionalId is null or a.professionalId = :professionalId)
+            group by a.status
+            """)
+    List<Object[]> customerStatusTotals(@Param("customerId") UUID customerId,
+                                        @Param("professionalId") UUID professionalId);
+
+    /** Linhas: serviceId, quantidade de atendimentos concluídos, do mais feito para o menos. */
+    @Query("""
+            select a.serviceId, count(a) from Appointment a
+            where a.customerId = :customerId and (:professionalId is null or a.professionalId = :professionalId)
+              and a.status = com.agenda_api.appointment.AppointmentStatus.COMPLETED
+            group by a.serviceId order by count(a) desc, a.serviceId
+            """)
+    List<Object[]> customerTopServices(@Param("customerId") UUID customerId,
+                                       @Param("professionalId") UUID professionalId, Pageable pageable);
+
+    @Query("""
+            select a from Appointment a
+            where a.customerId = :customerId and (:professionalId is null or a.professionalId = :professionalId)
+              and a.status <> com.agenda_api.appointment.AppointmentStatus.HOLD
+            order by a.startAt desc
+            """)
+    List<Appointment> customerHistory(@Param("customerId") UUID customerId,
+                                      @Param("professionalId") UUID professionalId, Pageable pageable);
 
     boolean existsByCustomerIdAndProfessionalId(UUID customerId, UUID professionalId);
 }

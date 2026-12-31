@@ -2,11 +2,15 @@ package com.agenda_api.appointment;
 
 import jakarta.validation.Valid;
 import com.agenda_api.appointment.AppointmentDtos.AppointmentView;
+import com.agenda_api.appointment.AppointmentDtos.CompleteRequest;
 import com.agenda_api.appointment.AppointmentDtos.CreateManualAppointmentRequest;
+import com.agenda_api.finance.FinanceDtos.PaymentRequest;
+import com.agenda_api.finance.FinanceDtos.PaymentView;
 import com.agenda_api.appointment.AppointmentDtos.RescheduleManualAppointmentRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -49,9 +53,22 @@ public class AppointmentController {
         return service.rescheduleByStaff(id, request);
     }
 
+    /** Corpo opcional: {attended, paidCents, paymentMethod}. Sem corpo, conclui com pagamento pendente. */
     @PostMapping("/{id}/complete")
-    public AppointmentView complete(@PathVariable UUID id) {
-        return service.complete(id);
+    public AppointmentView complete(@PathVariable UUID id, @RequestBody(required = false) CompleteRequest request) {
+        return service.complete(id, request);
+    }
+
+    /** Confirma o pagamento de um concluído pendente ou corrige o já confirmado (dono/gerente). */
+    @PutMapping("/{id}/payment")
+    public AppointmentView confirmPayment(@PathVariable UUID id, @RequestBody PaymentRequest request) {
+        return service.confirmPayment(id, request);
+    }
+
+    /** Todas as versões do pagamento, da mais recente para a mais antiga (auditoria). */
+    @GetMapping("/{id}/payments")
+    public List<PaymentView> paymentHistory(@PathVariable UUID id) {
+        return service.paymentHistory(id);
     }
 
     @PostMapping("/{id}/no-show")

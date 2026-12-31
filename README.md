@@ -273,8 +273,12 @@ Autenticação por `Authorization: Bearer <token>`. Papéis: **OWNER** (dono), *
 | `GET/POST /api/professionals/{id}/exceptions` · `DELETE .../{exceptionId}` | dono, gerente ou o próprio | Folgas e dias trabalhados em feriado |
 | `GET/PUT /api/professionals/{id}/services` | dono, gerente ou o próprio | Duração e preço por serviço |
 | `GET /api/appointments?from&to&professionalId` | dono, gerente, profissional | Agenda |
-| `POST /api/appointments/{id}/complete` · `/no-show` · `/cancel` | dono, gerente, profissional | Conclui, marca falta, cancela |
+| `POST /api/appointments/{id}/complete` · `/no-show` · `/cancel` | dono, gerente, profissional | Conclui (com ou sem pagamento), marca falta, cancela |
+| `PUT /api/appointments/{id}/payment` · `GET /api/appointments/{id}/payments` | confirmar: equipe; corrigir: dono/gerente | Confirma ou corrige o pagamento · histórico de versões |
+| `PUT /api/professionals/{id}/commission` | dono | Percentual de comissão do profissional |
+| `GET /api/finance/report?from&to&professionalId` | dono/gerente (todos); profissional (só o próprio) | Recebido, parte do profissional, parte da casa, ticket médio |
 | `GET /api/customers` · `GET /{id}` · `POST /{id}/block` · `POST /{id}/unblock` | dono, gerente, profissional | Clientes e bloqueio |
+| `GET /api/customers/{id}/summary` · `GET /api/customers/{id}/appointments` | dono, gerente, profissional (só os dele) | Ficha (visitas, faltas, gasto) e histórico do cliente |
 | `GET /api/notifications` · `POST /{id}/read` | dono, gerente, profissional | Sino do painel |
 | `GET /api/public/{slug}` | aberto | Vitrine (cacheado no Redis) |
 | `GET /api/public/{slug}/availability?itemId&professionalId&at` | aberto | Horário livre? Sugestões |
@@ -291,6 +295,20 @@ Autenticação por `Authorization: Bearer <token>`. Papéis: **OWNER** (dono), *
 | `DELETE /api/integrations/google/disconnect` | staff | Desconecta o Google Calendar |
 
 Erros voltam como `{"error": "mensagem"}` com o status HTTP adequado.
+
+O contrato completo de pagamento, comissão, financeiro e ficha do cliente (payloads, respostas e erros) está em
+[docs/contrato-financeiro.md](docs/contrato-financeiro.md).
+
+## Veio/pagou, comissão e financeiro
+
+- **Concluído não é pago.** Um atendimento `COMPLETED` só entra no financeiro quando tem pagamento confirmado
+  (valor em centavos + forma). Sem isso fica **pendente**: é o caso da conclusão automática, que nunca inventa pagamento.
+- **Comissão:** cada profissional tem um percentual (0 a 100, até 2 casas). Na confirmação do pagamento fica gravado o
+  snapshot: valor pago, percentual, parte do profissional e parte da casa. Mudar o percentual depois não altera o passado.
+- **Centavos:** tudo em inteiro. Parte do profissional arredonda para o centavo mais próximo; a casa fica com o resto.
+- **Correção:** não edita o pagamento. A versão vigente é marcada como substituída e entra uma nova, com quem registrou
+  e quando. O banco recusa `DELETE` e `UPDATE` de conteúdo em `appointment_payments`.
+- **Nesta etapa a comissão é única por profissional**, sem percentual por serviço.
 
 ## Como a segurança funciona
 

@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @Entity
@@ -35,6 +36,10 @@ public class Professional {
     @Column(nullable = false)
     private boolean active = true;
 
+    /** Percentual do profissional sobre o valor pago; o resto fica com a casa. */
+    @Column(name = "commission_percent", nullable = false, precision = 5, scale = 2)
+    private BigDecimal commissionPercent = BigDecimal.ZERO;
+
     protected Professional() {}
 
     public Professional(UUID tenantId, UUID userId, String displayName) {
@@ -54,5 +59,8 @@ public class Professional {
     public void setDisplayName(String displayName) { this.displayName = displayName; }
     public void setBufferMin(int bufferMin) { this.bufferMin = bufferMin; }
     public void setSlotStepMin(int slotStepMin) { this.slotStepMin = slotStepMin; }
+    public BigDecimal getCommissionPercent() { return commissionPercent; }
+
     public void setActive(boolean active) { this.active = active; }
+    public void setCommissionPercent(BigDecimal commissionPercent) { this.commissionPercent = commissionPercent; }
 }

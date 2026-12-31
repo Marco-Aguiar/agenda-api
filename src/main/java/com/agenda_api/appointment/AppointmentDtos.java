@@ -1,6 +1,9 @@
 package com.agenda_api.appointment;
 
 import jakarta.validation.constraints.Size;
+import com.agenda_api.finance.PaymentMethod;
+
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -8,11 +11,24 @@ public final class AppointmentDtos {
 
     private AppointmentDtos() {}
 
-    /** Visão do painel (dono e profissional). */
+    /** Só existe para agendamento COMPLETED: PENDING = falta confirmar se veio e quanto pagou. */
+    public enum PaymentStatus { PENDING, PAID }
+
+    /**
+     * Visão do painel (dono e profissional). paymentStatus é null fora de COMPLETED;
+     * paidCents e paymentMethod só vêm quando paymentStatus = PAID.
+     */
     public record AppointmentView(UUID id, AppointmentStatus status, Instant startAt, Instant endAt,
                                   UUID professionalId, String professionalName, UUID customerId, String customerName,
                                   String customerPhone, UUID serviceId, String serviceName, int priceCents,
-                                  boolean countsAsAbsence, AppointmentSource source) {}
+                                  boolean countsAsAbsence, AppointmentSource source, PaymentStatus paymentStatus,
+                                  Integer paidCents, PaymentMethod paymentMethod) {}
+
+    /**
+     * Corpo opcional de /complete. attended=false registra falta (sem pagamento). Com paidCents e
+     * paymentMethod, conclui e confirma o pagamento. Sem eles, conclui com pagamento pendente.
+     */
+    public record CompleteRequest(Boolean attended, BigDecimal paidCents, String paymentMethod) {}
 
     /** Visão do cliente (link público e bot). */
     public record PublicAppointmentView(UUID id, AppointmentStatus status, Instant startAt, Instant endAt,

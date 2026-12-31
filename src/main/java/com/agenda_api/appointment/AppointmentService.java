@@ -2,6 +2,7 @@ package com.agenda_api.appointment;
 
 import com.agenda_api.appointment.AppointmentDtos.AppointmentView;
 import com.agenda_api.appointment.AppointmentDtos.CancelResult;
+import com.agenda_api.appointment.AppointmentDtos.CompleteRequest;
 import com.agenda_api.appointment.AppointmentDtos.CreateManualAppointmentRequest;
 import com.agenda_api.appointment.AppointmentDtos.PublicAppointmentView;
 import com.agenda_api.appointment.AppointmentDtos.RescheduleManualAppointmentRequest;
@@ -10,6 +11,10 @@ import com.agenda_api.auth.Role;
 import com.agenda_api.catalog.CatalogService;
 import com.agenda_api.common.error.ApiException;
 import com.agenda_api.customer.Customer;
+import com.agenda_api.finance.FinanceDtos.PaymentRequest;
+import com.agenda_api.finance.FinanceDtos.PaymentView;
+import com.agenda_api.finance.PaymentRepository;
+import com.agenda_api.finance.PaymentService;
 import com.agenda_api.customer.CustomerService;
 import com.agenda_api.notification.MessageTemplates;
 import com.agenda_api.notification.NotificationService;
@@ -46,13 +51,18 @@ public class AppointmentService {
     private final AppointmentViews views;
     private final TenantService tenants;
     private final com.agenda_api.integration.GoogleCalendarClient googleCalendar;
+    private final PaymentService payments;
+    private final PaymentRepository paymentRepository;
     private final Clock clock;
 
     public AppointmentService(AppointmentRepository appointments, CustomerService customers,
                               ProfessionalService professionalService, BookingService booking,
                               AvailabilityService availability, NotificationService notifications,
                               CatalogService catalog, AppointmentViews views, TenantService tenants,
-                              com.agenda_api.integration.GoogleCalendarClient googleCalendar, Clock clock) {
+                              com.agenda_api.integration.GoogleCalendarClient googleCalendar,
+                              PaymentService payments, PaymentRepository paymentRepository, Clock clock) {
+        this.payments = payments;
+        this.paymentRepository = paymentRepository;
         this.appointments = appointments;
         this.customers = customers;
         this.professionalService = professionalService;
@@ -161,18 +171,56 @@ public class AppointmentService {
         return own;
     }
 
+    /**
+     * Conclui separando comparecimento de pagamento. Com valor e forma, o pagamento já fica confirmado
+     * (com o snapshot da comissão). Sem corpo, conclui com pagamento pendente. attended=false é falta.
+     */
     @Transactional
-    public AppointmentView complete(UUID id) {
+    public AppointmentView complete(UUID id, CompleteRequest r) {
+        if (r != null && Boolean.FALSE.equals(r.attended())) {
+            if (r.paidCents() != null || r.paymentMethod() != null) {
+                throw ApiException.badRequest("Falta não tem pagamento. Envie só attended=false");
+            }
+            return noShow(id);
+        }
         Appointment a = staffOwned(id);
         requireConfirmedAndStarted(a);
         a.complete(clock.instant());
-        return view(appointments.saveAndFlush(a));
+        appointments.saveAndFlush(a);
+        if (r != null && (r.paidCents() != null || r.paymentMethod() != null)) {
+            payments.confirm(a.getId(), a.getProfessionalId(), a.getCustomerId(), a.getStartAt(),
+                    new PaymentRequest(r.paidCents(), r.paymentMethod()));
+        }
+        return view(a);
     }
 
+    /** Confirma o pagamento de um atendimento concluído ou corrige o já confirmado (a versão anterior fica no histórico). */
+    @Transactional
+    public AppointmentView confirmPayment(UUID id, PaymentRequest r) {
+        Appointment a = staffOwned(id);
+        if (a.getStatus() != AppointmentStatus.COMPLETED) {
+            throw ApiException.conflict("Só atendimentos concluídos recebem pagamento");
+        }
+        payments.confirm(a.getId(), a.getProfessionalId(), a.getCustomerId(), a.getStartAt(), r);
+        return view(a);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PaymentView> paymentHistory(UUID id) {
+        return payments.history(staffOwned(id).getId());
+    }
+
+    /** Vale também para o concluído que ainda está pendente de confirmação (ex.: conclusão automática). */
     @Transactional
     public AppointmentView noShow(UUID id) {
         Appointment a = staffOwned(id);
-        requireConfirmedAndStarted(a);
+        if (a.getStatus() == AppointmentStatus.COMPLETED) {
+            if (paymentRepository.findByAppointmentIdAndSupersededAtIsNull(id).isPresent()) {
+                throw ApiException.conflict("Este atendimento já tem pagamento confirmado");
+            }
+        } else {
+            requireConfirmedAndStarted(a);
+        }
         a.markNoShow(clock.instant());
         customers.require(a.getCustomerId()).addAbsence();
         return view(appointments.saveAndFlush(a));
@@ -286,7 +334,10 @@ public class AppointmentService {
         return appointments.deleteExpiredHolds(clock.instant());
     }
 
-    /** Atendimentos confirmados que ninguém marcou viram concluídos após X horas (configurável pelo dono). */
+    /**
+     * Atendimentos confirmados que ninguém marcou viram concluídos após X horas (configurável pelo dono).
+     * Nenhum pagamento é criado: ficam com pagamento pendente até a equipe confirmar valor ou marcar falta.
+     */
     @Transactional
     public int autoComplete() {
         Instant now = clock.instant();

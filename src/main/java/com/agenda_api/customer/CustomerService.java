@@ -1,7 +1,13 @@
 package com.agenda_api.customer;
 
+import com.agenda_api.appointment.AppointmentDtos.AppointmentView;
 import com.agenda_api.appointment.AppointmentRepository;
 import com.agenda_api.appointment.AppointmentStatus;
+import com.agenda_api.appointment.AppointmentViews;
+import com.agenda_api.catalog.CatalogItem;
+import com.agenda_api.catalog.CatalogItemRepository;
+import com.agenda_api.finance.FinanceDtos;
+import com.agenda_api.finance.PaymentRepository;
 import com.agenda_api.auth.AuthPrincipal;
 import com.agenda_api.auth.CurrentUser;
 import com.agenda_api.auth.Role;
@@ -18,7 +24,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -32,11 +41,18 @@ public class CustomerService {
     private final ProfessionalService professionalService;
     private final NotificationService notifications;
     private final TenantService tenants;
+    private final PaymentRepository payments;
+    private final CatalogItemRepository catalogItems;
+    private final AppointmentViews views;
     private final Clock clock;
 
     public CustomerService(CustomerRepository customers, CustomerBlockRepository blocks,
                            AppointmentRepository appointments, ProfessionalService professionalService,
-                           NotificationService notifications, TenantService tenants, Clock clock) {
+                           NotificationService notifications, TenantService tenants, PaymentRepository payments,
+                           CatalogItemRepository catalogItems, AppointmentViews views, Clock clock) {
+        this.payments = payments;
+        this.catalogItems = catalogItems;
+        this.views = views;
         this.customers = customers;
         this.blocks = blocks;
         this.appointments = appointments;
@@ -64,6 +80,42 @@ public class CustomerService {
     public CustomerResponse get(UUID id) {
         Customer c = visible(id);
         return toResponse(c, isBlocked(id));
+    }
+
+    /** Ficha: visitas, faltas, última visita, gasto confirmado, ticket médio e serviços mais feitos. */
+    @Transactional(readOnly = true)
+    public CustomerSummary summary(UUID id) {
+        visible(id);
+        UUID own = professionalService.currentProfessionalId();
+        long completed = 0, noShows = 0;
+        Instant lastVisit = null;
+        for (Object[] row : appointments.customerStatusTotals(id, own)) {
+            if (row[0] == AppointmentStatus.COMPLETED) {
+                completed = (Long) row[1];
+                lastVisit = (Instant) row[2];
+            } else if (row[0] == AppointmentStatus.NO_SHOW) {
+                noShows = (Long) row[1];
+            }
+        }
+        Object[] totals = payments.customerTotals(id, own).get(0);
+        long spent = ((Number) totals[0]).longValue();
+        long paid = ((Number) totals[1]).longValue();
+
+        List<Object[]> top = appointments.customerTopServices(id, own, PageRequest.of(0, 5));
+        Map<UUID, String> names = catalogItems.findAllById(top.stream().map(r -> (UUID) r[0]).toList()).stream()
+                .collect(Collectors.toMap(CatalogItem::getId, CatalogItem::getName));
+        List<CustomerSummary.TopService> topServices = top.stream()
+                .map(r -> new CustomerSummary.TopService((UUID) r[0], names.get((UUID) r[0]), (Long) r[1])).toList();
+        return new CustomerSummary(id, completed, paid, completed - paid, noShows, lastVisit, spent,
+                FinanceDtos.average(spent, paid), topServices);
+    }
+
+    /** Atendimentos do cliente, do mais recente para o mais antigo, com o valor pago quando houver. */
+    @Transactional(readOnly = true)
+    public List<AppointmentView> history(UUID id, int page, int size) {
+        visible(id);
+        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE));
+        return views.staff(appointments.customerHistory(id, professionalService.currentProfessionalId(), pageable));
     }
 
     @Transactional
