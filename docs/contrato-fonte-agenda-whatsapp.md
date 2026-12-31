@@ -101,6 +101,10 @@ declarar a agenda interna.
 Não existe mais token global (`WHATSAPP_TOKEN` deixou de ser lido). Cada estabelecimento conecta o próprio
 WhatsApp Business, e todo envio usa o token e o `phoneNumberId` dessa conexão.
 
+> Enquanto o Embedded Signup não está liberado pela Meta, o piloto conecta pela importação manual:
+> [contrato-whatsapp-importacao-manual.md](contrato-whatsapp-importacao-manual.md). A resposta abaixo ganhou os
+> campos `source`, `importedBy`, `importedAt`, `webhookSubscribedAt` e `webhookError`, descritos lá.
+
 ### Fluxo
 
 1. O painel chama `GET /api/integrations/whatsapp` e usa `signup.appId`, `signup.configId` e

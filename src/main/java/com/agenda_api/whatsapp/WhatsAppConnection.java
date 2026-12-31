@@ -17,6 +17,9 @@ public class WhatsAppConnection {
 
     public enum Status { CONNECTED, ERROR, DISCONNECTED }
 
+    /** Por onde a credencial vigente entrou. O resto (envio, webhook, templates, bot) é igual nos dois. */
+    public enum Source { EMBEDDED_SIGNUP, MANUAL }
+
     @Id
     @Column(name = "tenant_id")
     private UUID tenantId;
@@ -63,6 +66,22 @@ public class WhatsAppConnection {
     @Column(name = "last_error")
     private String lastError;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Source source = Source.EMBEDDED_SIGNUP;
+
+    @Column(name = "imported_by")
+    private UUID importedBy;
+
+    @Column(name = "imported_at")
+    private Instant importedAt;
+
+    @Column(name = "webhook_subscribed_at")
+    private Instant webhookSubscribedAt;
+
+    @Column(name = "webhook_error")
+    private String webhookError;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
@@ -73,7 +92,8 @@ public class WhatsAppConnection {
     }
 
     /** Nova tentativa de conexão. Trocar de número descarta o registro e o PIN do número anterior. */
-    void target(String wabaId, String phoneNumberId, String businessId, String accessTokenEnc, boolean simulated) {
+    void target(String wabaId, String phoneNumberId, String businessId, String accessTokenEnc, boolean simulated,
+                Source source) {
         if (!phoneNumberId.equals(this.phoneNumberId)) {
             this.phoneRegisteredAt = null;
             this.registrationPinEnc = null;
@@ -85,6 +105,24 @@ public class WhatsAppConnection {
         this.accessTokenEnc = accessTokenEnc;
         this.simulated = simulated;
         this.scopes = null;
+        this.source = source;
+        if (source != Source.MANUAL) {
+            this.importedBy = null;
+            this.importedAt = null;
+        }
+    }
+
+    /** Importação manual: quem informou a credencial e quando. Chamar depois de target. */
+    void imported(UUID by, Instant now, String informedDisplayPhoneNumber) {
+        this.importedBy = by;
+        this.importedAt = now;
+        if (informedDisplayPhoneNumber != null) this.displayPhoneNumber = informedDisplayPhoneNumber;
+    }
+
+    /** Assinatura do webhook da WABA: a data se deu certo, ou o erro (já sem segredo) se não deu. */
+    void webhook(Instant subscribedAt, String safeError) {
+        this.webhookSubscribedAt = subscribedAt;
+        this.webhookError = cut(safeError);
     }
 
     void connected(UUID by, Instant now) {
@@ -98,7 +136,7 @@ public class WhatsAppConnection {
 
     void failed(String safeError, Instant now) {
         this.status = Status.ERROR;
-        this.lastError = safeError.length() > 300 ? safeError.substring(0, 300) : safeError;
+        this.lastError = cut(safeError);
         this.updatedAt = now;
     }
 
@@ -109,7 +147,13 @@ public class WhatsAppConnection {
         this.registrationPinEnc = null;
         this.disconnectedAt = now;
         this.lastError = null;
+        this.webhookSubscribedAt = null;
+        this.webhookError = null;
         this.updatedAt = now;
+    }
+
+    private static String cut(String text) {
+        return text != null && text.length() > 300 ? text.substring(0, 300) : text;
     }
 
     void setDisplayPhoneNumber(String displayPhoneNumber) { this.displayPhoneNumber = displayPhoneNumber; }
@@ -129,6 +173,11 @@ public class WhatsAppConnection {
     public Instant getDisconnectedAt() { return disconnectedAt; }
     public String getLastError() { return lastError; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Source getSource() { return source; }
+    public UUID getImportedBy() { return importedBy; }
+    public Instant getImportedAt() { return importedAt; }
+    public Instant getWebhookSubscribedAt() { return webhookSubscribedAt; }
+    public String getWebhookError() { return webhookError; }
     String getAccessTokenEnc() { return accessTokenEnc; }
     String getRegistrationPinEnc() { return registrationPinEnc; }
 }

@@ -223,6 +223,11 @@ temporário, o `wabaId` e o `phoneNumberId`. A API troca o código pelo token, a
 número e cria os templates na WABA do estabelecimento. A aprovação dos templates é da Meta:
 `POST /api/integrations/whatsapp/templates/sync` atualiza a situação.
 
+**Piloto assistido (antes do App Review):** dono ou gerente importa a conexão com o token da WABA do próprio
+estabelecimento em `POST /api/integrations/whatsapp/manual`. A API confere o token na Meta antes de ativar e o guarda
+cifrado como no Embedded Signup. Contrato, segurança e passo a passo:
+[docs/contrato-whatsapp-importacao-manual.md](docs/contrato-whatsapp-importacao-manual.md).
+
 > Mensagem iniciada pelo sistema (código de verificação, confirmação, lembrete) sai sempre por template aprovado.
 > As respostas do bot saem como texto livre, dentro da janela de 24 h aberta pela mensagem do cliente.
 
@@ -331,6 +336,7 @@ Autenticação por cookie de sessão HttpOnly (`agenda_session` da equipe, `agen
 | `GET /api/professionals/{id}/agenda-source` · `PUT/DELETE .../agenda-source/internal` | dono, gerente, o próprio profissional | Fonte da agenda: situação, declarar e revogar "uso somente a agenda interna" ([contrato](docs/contrato-fonte-agenda-whatsapp.md)) |
 | `GET /api/integrations/whatsapp` | dono, gerente | Situação da conexão do WhatsApp e dados para abrir o Embedded Signup |
 | `POST /api/integrations/whatsapp/connect` · `/reconnect` · `DELETE /api/integrations/whatsapp` | dono | Conecta com o código do Embedded Signup, reconecta e desconecta |
+| `POST /api/integrations/whatsapp/manual` | dono, gerente | Piloto: importa ou substitui a conexão com o token da WABA do estabelecimento ([contrato](docs/contrato-whatsapp-importacao-manual.md)) |
 | `GET /api/integrations/whatsapp/templates` · `POST .../templates/sync` | dono, gerente · dono | Situação e provisionamento dos templates na WABA do estabelecimento |
 | `GET/POST /api/bot/whatsapp` | Meta | Webhook do WhatsApp (acha o estabelecimento pelo `phone_number_id` da conexão) |
 | `GET /api/integrations/google/connect` | staff | Inicia OAuth do Google Calendar (redireciona para o Google) |
@@ -447,6 +453,7 @@ As migrations ficam em `src/main/resources/db/migration`. Histórico:
 | V8 | Tabela `integration_tokens` (OAuth por profissional/provedor) |
 | V9 | Campo `google_event_id` em `appointments` |
 | V15 | Fonte da agenda do profissional (`professional_agenda_declarations`) e WhatsApp por estabelecimento (`whatsapp_connections`, `whatsapp_templates`); o webhook passa a achar o estabelecimento pela conexão |
+| V16 | Importação manual do WhatsApp: origem da conexão (`source`), quem importou e quando, situação da assinatura do webhook |
 
 **Nunca edite uma migration já aplicada**: crie uma nova. O Flyway recusa a aplicação se uma migration antiga mudar.
 

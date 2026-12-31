@@ -318,7 +318,207 @@ class WhatsAppConnectionIntegrationTest {
         assertThat(calls).isEmpty();
     }
 
+    @Test
+    void importacaoManualValidaNaMetaGuardaCifradoEFuncionaIgualAoEmbeddedSignup() throws Exception {
+        Shop s = signup();
+        String waba = waba(), phone = phoneOf(waba), secret = "EAAManualValido" + "a".repeat(30) + SEQ.get();
+        assertThat(missing(s)).contains("WHATSAPP");
+
+        HttpResponse<String> imported = importManual(s, waba, phone, secret,
+                ",\"businessId\":\"3000000002\",\"displayPhoneNumber\":\"+55 11 3000-0000\"");
+        assertThat(imported.statusCode()).as(imported.body()).isEqualTo(200);
+        Object view = Json.parse(imported.body());
+        assertThat(Json.path(view, "status")).isEqualTo("CONNECTED");
+        assertThat(Json.path(view, "active")).isEqualTo(true);
+        assertThat(Json.path(view, "source")).isEqualTo("MANUAL");
+        assertThat(Json.path(view, "importedBy")).isNotNull();
+        assertThat(Json.path(view, "importedAt")).isNotNull();
+        assertThat(Json.path(view, "webhookSubscribedAt")).isNotNull();
+        assertThat(Json.path(view, "webhookError")).isNull();
+        assertThat(Json.path(view, "businessId")).isEqualTo("3000000002");
+        assertThat((String) Json.path(view, "displayPhoneNumber")).startsWith("+55 11 4000-"); // o da Meta prevalece
+        assertThat(missing(s)).doesNotContain("WHATSAPP");
+
+        // Token conferido na WABA informada, webhook assinado com ele, sem troca de código nem registro do número.
+        assertThat(callsTo("/" + waba + "/phone_numbers")).isNotEmpty().allMatch(c -> c.authorization().equals("Bearer " + secret));
+        assertThat(only("/" + waba + "/subscribed_apps").authorization()).isEqualTo("Bearer " + secret);
+        assertThat(callsTo("/oauth/access_token")).isEmpty();
+        assertThat(callsTo("/register")).isEmpty();
+
+        // Cifrado em repouso e fora de qualquer resposta.
+        assertThat(api.sql("SELECT access_token_enc FROM whatsapp_connections WHERE tenant_id = '" + s.tenant() + "'"))
+                .isNotBlank().doesNotContain(secret);
+        assertThat(imported.body()).doesNotContain(secret, "EAAManual");
+        assertThat(api.send("GET", "/api/integrations/whatsapp", s.token(), null).body()).doesNotContain(secret, "EAAManual");
+        assertThat(api.send("GET", "/api/tenant", s.token(), null).body()).doesNotContain(secret);
+
+        // Templates, envio e bot usam a credencial manual.
+        assertThat(created(waba)).hasSize(10).allMatch(c -> c.authorization().equals("Bearer " + secret));
+        calls.clear();
+        List<?> synced = (List<?>) api.json(200, "POST", "/api/integrations/whatsapp/templates/sync", s.token(), null);
+        assertThat(synced).hasSize(10).allMatch(t -> "APPROVED".equals(Json.path(t, "status")));
+        assertThat(only("/" + waba + "/message_templates").authorization()).isEqualTo("Bearer " + secret);
+        calls.clear();
+        WhatsAppClient client = api.app.getBean(WhatsAppClient.class);
+        TenantRunner as = api.app.getBean(TenantRunner.class);
+        as.runAs(UUID.fromString(s.tenant()), () -> client.sendTemplate("+5511999990003", "lembrete_agendamento", "pt_BR", List.of("x"), false));
+        assertThat(only("/" + phone + "/messages").authorization()).isEqualTo("Bearer " + secret);
+        calls.clear();
+        webhook(phone, "5511988880010", 200);
+        assertThat(only("/" + phone + "/messages").authorization()).isEqualTo("Bearer " + secret);
+
+        // Gerente substitui o token; com PIN o número é registrado, e o PIN não volta na resposta.
+        String replaced = "EAAManualNovo" + "b".repeat(30) + SEQ.get();
+        calls.clear();
+        HttpResponse<String> again = importManual(new Shop(staffToken(s, com.agenda_api.auth.Role.MANAGER), s.tenant()),
+                waba, phone, replaced, ",\"pin\":\"918273\"");
+        assertThat(again.statusCode()).as(again.body()).isEqualTo(200);
+        assertThat(again.body()).doesNotContain(replaced, "918273");
+        assertThat(Json.path(Json.parse(only("/" + phone + "/register").body()), "pin")).isEqualTo("918273");
+        calls.clear();
+        as.runAs(UUID.fromString(s.tenant()), () -> client.sendText("+5511999990003", "oi"));
+        assertThat(only("/" + phone + "/messages").authorization()).isEqualTo("Bearer " + replaced);
+
+        // Desconectar apaga a credencial; reconectar sem ela não dá; importar de novo reativa.
+        assertThat(Json.path(api.json(200, "DELETE", "/api/integrations/whatsapp", s.token(), null), "status")).isEqualTo("DISCONNECTED");
+        assertThat(missing(s)).contains("WHATSAPP");
+        assertThat(api.send("POST", "/api/integrations/whatsapp/reconnect", s.token(), null).statusCode()).isEqualTo(409);
+        assertThat(importManual(s, waba, phone, secret, "").statusCode()).isEqualTo(200);
+        assertThat(missing(s)).doesNotContain("WHATSAPP");
+
+        // O Embedded Signup continua valendo e troca a origem.
+        Object embedded = Json.parse(connect(s, "depoisDoManual", waba, phone, "").body());
+        assertThat(Json.path(embedded, "source")).isEqualTo("EMBEDDED_SIGNUP");
+        assertThat(Json.path(embedded, "importedBy")).isNull();
+        assertThat(Json.path(embedded, "active")).isEqualTo(true);
+
+        assertThat(String.join("\n", loggedMessages())).doesNotContain(secret, replaced, "918273");
+    }
+
+    @Test
+    void importacaoManualRecusadaNaoAtivaNemVazaOToken() throws Exception {
+        Shop s = signup();
+        String waba = waba(), phone = phoneOf(waba), secret = "EAAManualRuim" + "c".repeat(30) + SEQ.get();
+
+        // Token inválido: a Meta responde citando o token, que não pode chegar à resposta, ao banco nem ao log.
+        forced.put("/phone_numbers", "401|{\"error\":{\"message\":\"Error validating access token " + secret + "\",\"code\":190}}");
+        HttpResponse<String> invalid = importManual(s, waba, phone, secret, "");
+        assertThat(invalid.statusCode()).isEqualTo(502);
+        assertThat(invalid.body()).contains("190").doesNotContain(secret);
+        Object error = api.json(200, "GET", "/api/integrations/whatsapp", s.token(), null);
+        assertThat(Json.path(error, "status")).isEqualTo("ERROR");
+        assertThat(Json.path(error, "active")).isEqualTo(false);
+        assertThat(Json.path(error, "source")).isEqualTo("MANUAL");
+        assertThat((String) Json.path(error, "lastError")).contains("190").doesNotContain(secret);
+        assertThat(api.sql("SELECT (access_token_enc IS NULL)::text FROM whatsapp_connections WHERE tenant_id = '" + s.tenant() + "'")).isEqualTo("true");
+        assertThat(missing(s)).contains("WHATSAPP");
+        assertThat(api.send("POST", "/api/integrations/whatsapp/templates/sync", s.token(), null).statusCode()).isEqualTo(409);
+        assertThat(callsTo("/subscribed_apps")).isEmpty();
+
+        // Token sem acesso à WABA informada, e número que não é dessa WABA.
+        forced.clear();
+        forced.put("/" + waba + "/phone_numbers", "400|{\"error\":{\"message\":\"Unsupported get request. Object does not exist or missing permissions\",\"code\":100}}");
+        assertThat(importManual(s, waba, phone, secret, "").statusCode()).isEqualTo(502);
+        forced.clear();
+        HttpResponse<String> otherNumber = importManual(s, waba, phoneOf(waba()), secret, "");
+        assertThat(otherNumber.statusCode()).isEqualTo(502);
+        assertThat(otherNumber.body()).contains("não pertence").doesNotContain(secret);
+        assertThat(Json.path(api.json(200, "GET", "/api/integrations/whatsapp", s.token(), null), "active")).isEqualTo(false);
+        assertThat(missing(s)).contains("WHATSAPP");
+
+        // Webhook que não pôde ser assinado: a conexão vale, o erro fica registrado e o reconectar repete a assinatura.
+        forced.put("/subscribed_apps", "403|{\"error\":{\"message\":\"(#200) Permissions error\",\"code\":200}}");
+        Object noWebhook = Json.parse(importManual(s, waba, phone, secret, "").body());
+        assertThat(Json.path(noWebhook, "status")).isEqualTo("CONNECTED");
+        assertThat(Json.path(noWebhook, "webhookSubscribedAt")).isNull();
+        assertThat((String) Json.path(noWebhook, "webhookError")).contains("Permissions error");
+        assertThat(missing(s)).doesNotContain("WHATSAPP");
+        forced.clear();
+        calls.clear();
+        Object fixed = api.json(200, "POST", "/api/integrations/whatsapp/reconnect", s.token(), null);
+        assertThat(Json.path(fixed, "source")).isEqualTo("MANUAL");
+        assertThat(Json.path(fixed, "webhookSubscribedAt")).isNotNull();
+        assertThat(Json.path(fixed, "webhookError")).isNull();
+        assertThat(callsTo("/register")).isEmpty();
+
+        // Substituição recusada não derruba a conexão que já funcionava.
+        String worse = "EAAManualPior" + "d".repeat(30) + SEQ.get();
+        forced.put("/phone_numbers", "401|{\"error\":{\"message\":\"Error validating access token\",\"code\":190}}");
+        assertThat(importManual(s, waba, phone, worse, "").statusCode()).isEqualTo(502);
+        forced.clear();
+        assertThat(Json.path(api.json(200, "GET", "/api/integrations/whatsapp", s.token(), null), "status")).isEqualTo("CONNECTED");
+        calls.clear();
+        api.app.getBean(TenantRunner.class).runAs(UUID.fromString(s.tenant()),
+                () -> api.app.getBean(WhatsAppClient.class).sendText("+5511999990004", "oi"));
+        assertThat(only("/" + phone + "/messages").authorization()).isEqualTo("Bearer " + secret);
+
+        // Entrada inválida: 400 sem repetir o token. Token de app ("id|segredo") não é aceito.
+        calls.clear();
+        for (String bad : new String[]{"{\"wabaId\":\"" + waba + "\",\"phoneNumberId\":\"" + phone + "\"}",
+                manualBody(waba, phone, "102938475610|" + APP_SECRET, ""), manualBody(waba, phone, "curto", ""),
+                manualBody(waba, phone, "token com espaco " + "e".repeat(30), ""), manualBody("../oauth", phone, secret, ""),
+                manualBody(waba, phone, secret, ",\"pin\":\"12\""),
+                manualBody(waba, phone, secret, ",\"displayPhoneNumber\":\"<script>\"")}) {
+            HttpResponse<String> response = api.send("POST", "/api/integrations/whatsapp/manual", s.token(), bad);
+            assertThat(response.statusCode()).as(bad).isEqualTo(400);
+            assertThat(response.body()).doesNotContain(secret, APP_SECRET, "espaco");
+        }
+        assertThat(api.send("POST", "/api/integrations/whatsapp/manual", null, manualBody(waba, phone, secret, "")).statusCode()).isEqualTo(401);
+        assertThat(importManual(new Shop(staffToken(s, com.agenda_api.auth.Role.PROFESSIONAL), s.tenant()), waba, phone, secret, "").statusCode()).isEqualTo(403);
+        assertThat(calls).isEmpty();
+
+        assertThat(String.join("\n", loggedMessages())).doesNotContain(secret, worse);
+    }
+
+    @Test
+    void importacaoManualNaoAtravessaEstabelecimentos() throws Exception {
+        Shop a = signup(), b = signup();
+        String wabaA = waba(), phoneA = phoneOf(wabaA), wabaB = waba(), phoneB = phoneOf(wabaB);
+        String tokenA = "EAAManualLojaA" + "f".repeat(30), tokenB = "EAAManualLojaB" + "g".repeat(30);
+        assertThat(importManual(a, wabaA, phoneA, tokenA, "").statusCode()).isEqualTo(200);
+
+        // B não vê a conexão de A nem toma o número dela, mesmo com um token que a Meta aceite.
+        assertThat(Json.path(api.json(200, "GET", "/api/integrations/whatsapp", b.token(), null), "status")).isEqualTo("NOT_CONNECTED");
+        HttpResponse<String> stolen = importManual(b, wabaA, phoneA, tokenB, "");
+        assertThat(stolen.statusCode()).isEqualTo(409);
+        assertThat(stolen.body()).contains("outro estabelecimento");
+        assertThat(api.sqlAsApp(b.tenant(), "SELECT count(*) FROM whatsapp_connections")).isEqualTo("0");
+        assertThat(missing(b)).contains("WHATSAPP");
+        assertThat(importManual(b, wabaB, phoneB, tokenB, "").statusCode()).isEqualTo(200);
+
+        calls.clear();
+        WhatsAppClient client = api.app.getBean(WhatsAppClient.class);
+        TenantRunner as = api.app.getBean(TenantRunner.class);
+        as.runAs(UUID.fromString(a.tenant()), () -> client.sendText("+5511999990005", "oi"));
+        as.runAs(UUID.fromString(b.tenant()), () -> client.sendText("+5511999990006", "oi"));
+        assertThat(only("/" + phoneA + "/messages").authorization()).isEqualTo("Bearer " + tokenA);
+        assertThat(only("/" + phoneB + "/messages").authorization()).isEqualTo("Bearer " + tokenB);
+
+        // Desconectar B não toca em A.
+        api.json(200, "DELETE", "/api/integrations/whatsapp", b.token(), null);
+        assertThat(missing(a)).doesNotContain("WHATSAPP");
+        assertThat(missing(b)).contains("WHATSAPP");
+    }
+
     // ------------------------------------------------------------------ apoio
+
+    private static String manualBody(String waba, String phone, String accessToken, String extra) {
+        return "{\"wabaId\":\"" + waba + "\",\"phoneNumberId\":\"" + phone + "\",\"accessToken\":\"" + accessToken + "\"" + extra + "}";
+    }
+
+    private static HttpResponse<String> importManual(Shop s, String waba, String phone, String accessToken, String extra) throws Exception {
+        return api.send("POST", "/api/integrations/whatsapp/manual", s.token(), manualBody(waba, phone, accessToken, extra));
+    }
+
+    /** Sessão de um membro da equipe do estabelecimento com o papel dado. */
+    private static String staffToken(Shop s, com.agenda_api.auth.Role role) throws Exception {
+        String login = "\"email\":\"equipe" + SEQ.incrementAndGet() + "@wa.test\",\"password\":\"senha-segura-2\"}";
+        Object user = role == com.agenda_api.auth.Role.MANAGER
+                ? api.json(201, "POST", "/api/auth/managers", s.token(), "{\"name\":\"Equipe\"," + login)
+                : api.json(201, "POST", "/api/professionals", s.token(), "{\"displayName\":\"Equipe\"," + login);
+        return api.app.getBean(com.agenda_api.auth.JwtService.class).issue(new com.agenda_api.auth.AuthPrincipal(
+                UUID.fromString((String) Json.path(user, "userId")), UUID.fromString(s.tenant()), role), java.time.Duration.ofHours(1));
+    }
 
     private static Shop signup() throws Exception {
         int n = SEQ.incrementAndGet();
