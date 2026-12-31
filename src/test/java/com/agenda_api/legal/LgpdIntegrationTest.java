@@ -67,6 +67,8 @@ class LgpdIntegrationTest {
                 "{\"name\":\"Gerente\",\"email\":\"gerente@a.test\",\"password\":\"senha-segura-2\"}");
         managerToken = staffToken((String) Json.path(manager, "userId"), Role.MANAGER);
 
+        api.enableWhatsAppAndHours(tenant);
+
         // Primeiro dia com expediente e sem feriado: cada agendamento do teste usa o próximo horário desse dia.
         for (LocalDate day = LocalDate.now(ZONE).plusDays(2); firstSlot == null; day = day.plusDays(1)) {
             Object availability = api.json(200, "GET", "/api/public/" + SLUG + "/availability?itemId=" + service

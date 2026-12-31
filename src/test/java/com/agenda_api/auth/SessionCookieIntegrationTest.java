@@ -37,6 +37,15 @@ class SessionCookieIntegrationTest {
         slugB = api.sql("SELECT slug FROM tenants WHERE id = '" + tenantB + "'");
         customerA = api.sql("INSERT INTO customers(tenant_id, name, email, phone) VALUES ('" + tenantA
                 + "', 'Cliente A', 'cli@a.test', '" + PHONE + "') RETURNING id");
+        // Link liberado em A: pedir código de acesso exige o estabelecimento pronto.
+        String service = (String) Json.path(api.json(201, "POST", "/api/catalog/services", ownerToken, "{\"name\":\"Corte\"}"), "id");
+        String pro = (String) Json.path(api.json(201, "POST", "/api/professionals", ownerToken,
+                "{\"displayName\":\"Ana\",\"email\":\"ana@a.test\",\"password\":\"senha-segura-1\"}"), "id");
+        api.json(200, "PUT", "/api/professionals/" + pro + "/work-windows", ownerToken,
+                "[{\"weekday\":1,\"startMin\":480,\"endMin\":1200}]");
+        api.json(200, "PUT", "/api/professionals/" + pro + "/services", ownerToken,
+                "[{\"serviceId\":\"" + service + "\",\"durationMin\":30,\"priceCents\":5000,\"active\":true}]");
+        api.enableWhatsAppAndHours(tenantA);
     }
 
     @AfterAll

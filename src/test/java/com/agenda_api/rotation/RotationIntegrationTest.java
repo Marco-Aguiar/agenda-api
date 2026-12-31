@@ -63,6 +63,7 @@ class RotationIntegrationTest {
 
         // Primeiro dia útil (sem feriado) com expediente: os testes usam os horários desse dia, de 30 em 30 min.
         String probe = professional("Sonda", service);
+        api.enableWhatsAppAndHours(tenant);
         for (LocalDate day = LocalDate.now(ZONE).plusDays(2); firstSlot == null; day = day.plusDays(1)) {
             Object availability = api.json(200, "GET", "/api/public/" + slug + "/availability?itemId=" + service
                     + "&at=" + day + "T09:00", null, null);

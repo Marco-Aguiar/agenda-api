@@ -32,6 +32,7 @@ import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.professional.ServiceOffer;
 import com.agenda_api.professional.ServiceOfferRepository;
 import com.agenda_api.scheduling.SlotFinder;
+import com.agenda_api.tenant.ReadinessService;
 import com.agenda_api.tenant.Tenant;
 import com.agenda_api.tenant.TenantService;
 import org.springframework.cache.annotation.Cacheable;
@@ -39,7 +40,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
@@ -56,6 +59,8 @@ public class PublicBookingService {
 
     private static final Duration CUSTOMER_TOKEN_TTL = com.agenda_api.auth.SessionCookies.CUSTOMER_TTL;
 
+    private static final int MAX_CALENDAR_DAYS = 31;
+
     private final TenantService tenants;
     private final CatalogService catalog;
     private final ProfessionalRepository professionals;
@@ -67,12 +72,17 @@ public class PublicBookingService {
     private final JwtService jwt;
     private final com.agenda_api.customer.CustomerRepository customers;
     private final ConsentService consents;
+    private final ReadinessService readiness;
+    private final Clock clock;
 
     public PublicBookingService(TenantService tenants, CatalogService catalog, ProfessionalRepository professionals,
                                 ServiceOfferRepository offers, AvailabilityService availability,
                                 BookingService booking, AppointmentService appointmentService,
                                 AppointmentViews views, JwtService jwt,
-                                com.agenda_api.customer.CustomerRepository customers, ConsentService consents) {
+                                com.agenda_api.customer.CustomerRepository customers, ConsentService consents,
+                                ReadinessService readiness, Clock clock) {
+        this.clock = clock;
+        this.readiness = readiness;
         this.consents = consents;
         this.customers = customers;
         this.tenants = tenants;
@@ -108,11 +118,36 @@ public class PublicBookingService {
 
         return new PublicInfo(t.getName(), t.getSlug(), t.getLogoUrl(), t.getPrimaryColor(), t.getSecondaryColor(),
                 t.getAddress(), t.getPhone(), t.getTimezone(), t.getMinCancelNoticeMin(),
-                tenants.businessHours(), items, pros);
+                tenants.businessHours(), items, pros, false); // bookingEnabled fica fora do cache
+    }
+
+    @Transactional(readOnly = true)
+    public PublicDtos.CalendarResponse calendar(UUID itemId, UUID professionalId, String from, int days) {
+        readiness.requireBookingEnabled();
+        if (days < 1 || days > MAX_CALENDAR_DAYS) {
+            throw ApiException.badRequest("days deve ficar entre 1 e " + MAX_CALENDAR_DAYS);
+        }
+        catalog.requireActive(itemId);
+        Tenant t = tenants.current();
+        LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(t.getTimezone())));
+        LocalDate first = today;
+        if (from != null && !from.isBlank()) {
+            try {
+                first = LocalDate.parse(from);
+            } catch (DateTimeParseException e) {
+                throw ApiException.badRequest("Data inválida. Use o formato AAAA-MM-DD");
+            }
+        }
+        if (first.isBefore(today.minusYears(1)) || first.isAfter(today.plusYears(1))) {
+            throw ApiException.badRequest("Data fora do intervalo permitido");
+        }
+        return new PublicDtos.CalendarResponse(t.getTimezone(), first,
+                availability.calendar(itemId, professionalId, first, days));
     }
 
     @Transactional(readOnly = true)
     public AvailabilityResponse availability(UUID itemId, UUID professionalId, String at) {
+        readiness.requireBookingEnabled();
         Tenant t = tenants.current();
         SlotFinder.Result result = availability.search(itemId, professionalId, parseLocal(at, t));
         Map<UUID, String> names = names(result);
@@ -124,6 +159,7 @@ public class PublicBookingService {
 
     @Transactional
     public PublicDtos.HoldResponse hold(HoldRequest r, UUID authenticatedCustomerId) {
+        readiness.requireBookingEnabled();
         if (r.itemId() == null) throw ApiException.badRequest("Escolha um serviço");
         Tenant t = tenants.current();
         Instant start = parseLocal(r.at(), t);
@@ -147,6 +183,7 @@ public class PublicBookingService {
      */
     @Transactional(noRollbackFor = ApiException.class)
     public ConfirmResponse confirm(UUID appointmentId, PublicDtos.ConfirmRequest r) {
+        readiness.requireBookingEnabled();
         consents.requireTransactional(null, r.transactionalConsent());
         Appointment a = booking.confirm(appointmentId, r.code());
         consents.recordFromBooking(a.getCustomerId(), r.transactionalConsent(), r.marketingConsent());
@@ -184,11 +221,13 @@ public class PublicBookingService {
 
     @Transactional
     public void resendVerificationCode(UUID appointmentId) {
+        readiness.requireBookingEnabled();
         booking.resendCode(appointmentId);
     }
 
     @Transactional
     public PublicDtos.AccessCodeSent requestAccessCode(String phone) {
+        readiness.requireBookingEnabled();
         booking.requestAccessCode(phone);
         return new PublicDtos.AccessCodeSent();
     }

@@ -7,6 +7,8 @@ import com.agenda_api.catalog.ItemKind;
 import com.agenda_api.tenant.TenantDtos.BusinessHourDto;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import com.agenda_api.appointment.AvailabilityService.CalendarDay;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,7 +24,15 @@ public final class PublicDtos {
 
     public record PublicInfo(String name, String slug, String logoUrl, String primaryColor, String secondaryColor,
                              String address, String phone, String timezone, int minCancelNoticeMin,
-                             List<BusinessHourDto> hours, List<PublicItem> items, List<PublicProfessional> professionals) {}
+                             List<BusinessHourDto> hours, List<PublicItem> items, List<PublicProfessional> professionals,
+                             boolean bookingEnabled) {
+        public PublicInfo withBookingEnabled(boolean enabled) {
+            return new PublicInfo(name, slug, logoUrl, primaryColor, secondaryColor, address, phone, timezone,
+                    minCancelNoticeMin, hours, items, professionals, enabled);
+        }
+    }
+
+    public record CalendarResponse(String timezone, LocalDate from, List<CalendarDay> days) {}
 
     public record SlotView(UUID professionalId, String professionalName, Instant startAt, String localStart) {}
 

@@ -20,15 +20,24 @@ import java.util.List;
 public class TenantController {
 
     private final TenantService service;
+    private final ReadinessService readiness;
 
-    public TenantController(TenantService service) {
+    public TenantController(TenantService service, ReadinessService readiness) {
         this.service = service;
+        this.readiness = readiness;
     }
 
     @GetMapping
     public TenantResponse get() {
         CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
         return service.get();
+    }
+
+    /** O que falta para liberar o agendamento no link público. */
+    @GetMapping("/readiness")
+    public ReadinessService.Readiness readiness() {
+        CurrentUser.requireRole(Role.OWNER, Role.MANAGER, Role.PROFESSIONAL);
+        return readiness.assess();
     }
 
     @PutMapping

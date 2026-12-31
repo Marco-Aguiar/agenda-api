@@ -32,6 +32,13 @@ public record ProfessionalAgenda(
      */
     public record ScheduleException(LocalDate day, ExceptionKind kind, Integer startMin, Integer endMin) {}
 
-    /** end já inclui o intervalo (buffer) depois do atendimento, igual a appointments.end_at. */
-    public record BookedPeriod(Instant start, Instant end) {}
+    /**
+     * end já inclui o intervalo (buffer) depois do atendimento, igual a appointments.end_at.
+     * pending = reserva ainda não confirmada (hold dentro do prazo).
+     */
+    public record BookedPeriod(Instant start, Instant end, boolean pending) {
+        public BookedPeriod(Instant start, Instant end) {
+            this(start, end, false);
+        }
+    }
 }

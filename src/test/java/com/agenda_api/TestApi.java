@@ -85,6 +85,12 @@ public class TestApi implements AutoCloseable {
         return response.body().isEmpty() ? null : Json.parse(response.body());
     }
 
+    /** WhatsApp e horário de funcionamento: o que falta para o link público depois de serviço e profissional. */
+    public void enableWhatsAppAndHours(String tenantId) throws Exception {
+        sql("UPDATE tenants SET whatsapp_phone_id = 'wa-" + tenantId + "' WHERE id = '" + tenantId + "'");
+        sql("INSERT INTO business_hours(tenant_id, weekday, open_min, close_min) VALUES ('" + tenantId + "', 1, 480, 1200)");
+    }
+
     /** Como dono do banco (sem RLS): só para montar cenário. Devolve a primeira coluna da primeira linha. */
     public String sql(String statement) throws Exception {
         try (Connection c = DriverManager.getConnection(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword())) {

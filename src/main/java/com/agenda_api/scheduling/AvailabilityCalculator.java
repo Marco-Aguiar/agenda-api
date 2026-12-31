@@ -14,6 +14,8 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 /** Calcula os horários de início livres de um profissional. Sem acesso a banco: recebe tudo pronto. */
 public final class AvailabilityCalculator {
@@ -37,22 +39,68 @@ public final class AvailabilityCalculator {
         LocalDate day = earliest.atZone(a.zone()).toLocalDate();
         LocalDate lastDay = latest.atZone(a.zone()).toLocalDate();
         for (; !day.isAfter(lastDay); day = day.plusDays(1)) {
-            for (int[] w : workIntervals(a, day)) {
-                int step = a.slotStepMin();
-                // Primeiro ponto da grade (ancorada no início original da janela) dentro deste trecho.
-                int s = w[2] + Math.ceilDiv(w[0] - w[2], step) * step;
-                for (; s + a.durationMin() <= w[1]; s += step) {
-                    Instant start = at(day, s, a.zone());
-                    if (start.isBefore(earliest)) continue;
-                    if (start.isAfter(latest)) return result;
-                    if (isFree(a, start)) {
-                        result.add(start);
-                        if (result.size() == limit) return result;
-                    }
+            for (int s : gridMinutes(a, day)) {
+                Instant start = at(day, s, a.zone());
+                if (start.isBefore(earliest)) continue;
+                if (start.isAfter(latest)) return result;
+                if (isFree(a, start)) {
+                    result.add(start);
+                    if (result.size() == limit) return result;
                 }
             }
         }
         return result;
+    }
+
+    /** Inícios da grade no dia (minutos desde 00:00) em que o serviço cabe no expediente, livres ou não. */
+    static List<Integer> gridMinutes(ProfessionalAgenda a, LocalDate day) {
+        List<Integer> minutes = new ArrayList<>();
+        for (int[] w : workIntervals(a, day)) {
+            addGrid(minutes, a, w[0], w[1], w[2]);
+        }
+        return minutes;
+    }
+
+    /**
+     * Linhas do calendário: todos os inícios que o profissional pode ter nos dias pedidos, sem considerar
+     * folga, feriado nem ocupação. Assim um dia de folga mostra os mesmos horários, indisponíveis.
+     */
+    public static SortedSet<Integer> calendarMinutes(ProfessionalAgenda a, LocalDate from, LocalDate to) {
+        List<Integer> minutes = new ArrayList<>();
+        for (WorkWindow w : a.windows()) addGrid(minutes, a, w.startMin(), w.endMin(), w.startMin());
+        for (ScheduleException e : a.exceptions()) {
+            if (e.kind() == ExceptionKind.WORK && e.startMin() != null
+                    && !e.day().isBefore(from) && !e.day().isAfter(to)) {
+                addGrid(minutes, a, e.startMin(), e.endMin(), e.startMin());
+            }
+        }
+        return new TreeSet<>(minutes);
+    }
+
+    private static void addGrid(List<Integer> out, ProfessionalAgenda a, int from, int to, int anchor) {
+        int step = a.slotStepMin();
+        // Primeiro ponto da grade (ancorada no início original da janela) dentro deste trecho.
+        for (int s = anchor + Math.ceilDiv(from - anchor, step) * step; s + a.durationMin() <= to; s += step) {
+            out.add(s);
+        }
+    }
+
+    /** Em ordem de precedência: entre vários profissionais vale o menor. */
+    public enum SlotStatus { FREE, PENDING, BOOKED, UNAVAILABLE }
+
+    /**
+     * Situação de um início para este profissional. Passado, antecedência e expediente vêm antes da
+     * ocupação. Conflito com um confirmado é BOOKED; só com reservas pendentes, PENDING.
+     */
+    public static SlotStatus status(ProfessionalAgenda a, LocalDate day, int minute, Instant now) {
+        Instant start = at(day, minute, a.zone());
+        if (start.isBefore(now.plus(MIN_NOTICE)) || start.isAfter(now.plus(MAX_AHEAD))
+                || !gridMinutes(a, day).contains(minute)) {
+            return SlotStatus.UNAVAILABLE;
+        }
+        List<BookedPeriod> conflicts = conflicts(a, start);
+        if (conflicts.isEmpty()) return SlotStatus.FREE;
+        return conflicts.stream().allMatch(BookedPeriod::pending) ? SlotStatus.PENDING : SlotStatus.BOOKED;
     }
 
     /** Trechos de trabalho do dia como {início, fim, âncora da grade}, em minutos, ordenados. */
@@ -107,14 +155,15 @@ public final class AvailabilityCalculator {
     }
 
     private static boolean isFree(ProfessionalAgenda a, Instant start) {
-        Instant end = start.plus(Duration.ofMinutes(a.durationMin() + a.bufferMin()));
-        for (BookedPeriod b : a.booked()) {
-            if (start.isBefore(b.end()) && end.isAfter(b.start())) return false;
-        }
-        return true;
+        return conflicts(a, start).isEmpty();
     }
 
-    private static Instant at(LocalDate day, int minuteOfDay, ZoneId zone) {
+    private static List<BookedPeriod> conflicts(ProfessionalAgenda a, Instant start) {
+        Instant end = start.plus(Duration.ofMinutes(a.durationMin() + a.bufferMin()));
+        return a.booked().stream().filter(b -> start.isBefore(b.end()) && end.isAfter(b.start())).toList();
+    }
+
+    public static Instant at(LocalDate day, int minuteOfDay, ZoneId zone) {
         return ZonedDateTime.of(day, LocalTime.MIDNIGHT, zone).plusMinutes(minuteOfDay).toInstant();
     }
 }

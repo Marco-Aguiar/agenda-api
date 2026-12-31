@@ -20,6 +20,7 @@ import com.agenda_api.booking.PublicDtos.HoldResponse;
 import com.agenda_api.booking.PublicDtos.PublicInfo;
 import com.agenda_api.booking.PublicDtos.RescheduleRequest;
 import com.agenda_api.booking.PublicDtos.TokenResponse;
+import com.agenda_api.tenant.ReadinessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,9 +50,12 @@ public class PublicBookingController {
     private final SessionCookies cookies;
     private final RevokedSessions revoked;
 
-    public PublicBookingController(PublicBookingService service, PublicTenantBinder binder,
+    private final ReadinessService readiness;
+
+    public PublicBookingController(PublicBookingService service, PublicTenantBinder binder, ReadinessService readiness,
                                    AppointmentService appointments, SessionCookies cookies, RevokedSessions revoked) {
         this.service = service;
+        this.readiness = readiness;
         this.binder = binder;
         this.appointments = appointments;
         this.cookies = cookies;
@@ -61,7 +65,7 @@ public class PublicBookingController {
     @GetMapping
     public PublicInfo info(@PathVariable String slug) {
         binder.bind(slug);
-        return service.info();
+        return service.info().withBookingEnabled(readiness.assess().ready());
     }
 
     /** at: data e hora desejadas no fuso do estabelecimento, como 2027-01-12T10:00. professionalId vazio = qualquer. */
@@ -71,6 +75,16 @@ public class PublicBookingController {
                                              @RequestParam String at) {
         binder.bind(slug);
         return service.availability(itemId, professionalId, at);
+    }
+
+    /** Calendário sem dados de clientes. from vazio = hoje no fuso do estabelecimento. */
+    @GetMapping("/availability/calendar")
+    public PublicDtos.CalendarResponse calendar(@PathVariable String slug, @RequestParam UUID itemId,
+                                                @RequestParam(required = false) UUID professionalId,
+                                                @RequestParam(required = false) String from,
+                                                @RequestParam(defaultValue = "14") int days) {
+        binder.bind(slug);
+        return service.calendar(itemId, professionalId, from, days);
     }
 
     @PostMapping("/appointments")

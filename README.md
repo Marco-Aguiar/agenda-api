@@ -296,7 +296,9 @@ Autenticação por cookie de sessão HttpOnly (`agenda_session` da equipe, `agen
 | `GET /api/audit?customerId&page&size` | dono | Trilha de auditoria LGPD |
 | `GET /api/public/{slug}/me/consents` · `PUT .../me/consents/marketing` | cliente | Consentimentos do próprio cliente |
 | `GET /api/notifications` · `POST /{id}/read` | dono, gerente, profissional | Sino do painel |
-| `GET /api/public/{slug}` | aberto | Vitrine (cacheado no Redis) |
+| `GET /api/public/{slug}` | aberto | Vitrine (cacheado no Redis) e `bookingEnabled` |
+| `GET /api/public/{slug}/availability/calendar?itemId&professionalId&from&days` | aberto | Grade livre/ocupado, sem dados de clientes |
+| `GET /api/tenant/readiness` | equipe | O que falta para liberar o link ([contrato](docs/contrato-link-publico.md)) |
 | `GET /api/public/{slug}/availability?itemId&professionalId&at` | aberto | Horário livre? Sugestões |
 | `POST /api/public/{slug}/appointments` | aberto | Reserva por 10 min e envia código |
 | `POST /api/public/{slug}/appointments/{id}/confirm` | aberto | Confirma com o código; devolve token do cliente |

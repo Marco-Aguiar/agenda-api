@@ -11,6 +11,7 @@ import com.agenda_api.professional.WorkWindowEntity;
 import com.agenda_api.professional.WorkWindowRepository;
 import com.agenda_api.rotation.RotationService;
 import com.agenda_api.scheduling.AvailabilityCalculator;
+import com.agenda_api.scheduling.AvailabilityCalculator.SlotStatus;
 import com.agenda_api.scheduling.ProfessionalAgenda;
 import com.agenda_api.scheduling.ProfessionalAgenda.BookedPeriod;
 import com.agenda_api.scheduling.ProfessionalAgenda.ScheduleException;
@@ -25,8 +26,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -75,16 +80,48 @@ public class AvailabilityService {
     @Transactional(readOnly = true)
     public SearchOutcome searchDetailed(UUID itemId, UUID preferredProfessionalId, Instant requested) {
         Tenant tenant = tenants.current();
+        List<ProfessionalAgenda> agendas = requireAgendas(tenant, itemId, preferredProfessionalId);
+        Instant now = clock.instant();
+        SlotFinder.Result result = SlotFinder.search(agendas, preferredProfessionalId, requested, now);
+        return new SearchOutcome(result, result.available() ? null
+                : reason(agendas, preferredProfessionalId, requested, now));
+    }
+
+    public record CalendarSlot(String time, Instant startAt, SlotStatus status) {}
+
+    public record CalendarDay(LocalDate date, List<CalendarSlot> slots) {}
+
+    /**
+     * Grade de horários de {@code days} dias. As linhas são a união das grades dos profissionais
+     * considerados e se repetem em todos os dias. Cada célula leva a melhor situação entre eles.
+     */
+    @Transactional(readOnly = true)
+    public List<CalendarDay> calendar(UUID itemId, UUID preferredProfessionalId, LocalDate from, int days) {
+        Tenant tenant = tenants.current();
+        List<ProfessionalAgenda> agendas = requireAgendas(tenant, itemId, preferredProfessionalId).stream()
+                .filter(a -> preferredProfessionalId == null || a.professionalId().equals(preferredProfessionalId))
+                .toList();
+        LocalDate last = from.plusDays(days - 1);
+        SortedSet<Integer> minutes = new TreeSet<>();
+        agendas.forEach(a -> minutes.addAll(AvailabilityCalculator.calendarMinutes(a, from, last)));
+        ZoneId zone = ZoneId.of(tenant.getTimezone());
+        Instant now = clock.instant();
+        return from.datesUntil(last.plusDays(1)).map(day -> new CalendarDay(day, minutes.stream()
+                .map(m -> new CalendarSlot(LocalTime.ofSecondOfDay(m * 60L).toString(),
+                        AvailabilityCalculator.at(day, m, zone),
+                        agendas.stream().map(a -> AvailabilityCalculator.status(a, day, m, now))
+                                .min(Comparator.naturalOrder()).orElse(SlotStatus.UNAVAILABLE)))
+                .toList())).toList();
+    }
+
+    private List<ProfessionalAgenda> requireAgendas(Tenant tenant, UUID itemId, UUID preferredProfessionalId) {
         List<ProfessionalAgenda> agendas = loadAgendas(tenant, itemId);
         if (agendas.isEmpty()) throw ApiException.conflict("Nenhum profissional atende este serviço no momento");
         if (preferredProfessionalId != null
                 && agendas.stream().noneMatch(a -> a.professionalId().equals(preferredProfessionalId))) {
             throw ApiException.badRequest("Este profissional não realiza o serviço escolhido");
         }
-        Instant now = clock.instant();
-        SlotFinder.Result result = SlotFinder.search(agendas, preferredProfessionalId, requested, now);
-        return new SearchOutcome(result, result.available() ? null
-                : reason(agendas, preferredProfessionalId, requested, now));
+        return agendas;
     }
 
     private String reason(List<ProfessionalAgenda> agendas, UUID preferredProfessionalId,
@@ -148,6 +185,7 @@ public class AvailabilityService {
                 exceptionsBy.getOrDefault(p.getId(), List.of()).stream()
                         .map(e -> new ScheduleException(e.getDay(), e.getKind(), e.getStartMin(), e.getEndMin())).toList(),
                 bookedBy.getOrDefault(p.getId(), List.of()).stream()
-                        .map(a -> new BookedPeriod(a.getStartAt(), a.getEndAt())).toList())).toList();
+                        .map(a -> new BookedPeriod(a.getStartAt(), a.getEndAt(),
+                                a.getStatus() == AppointmentStatus.HOLD)).toList())).toList();
     }
 }

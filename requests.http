@@ -150,6 +150,9 @@ Content-Type: application/json
 ### 14. PÚBLICO: vitrine do estabelecimento (serviços, profissionais, preços, horários)
 GET {{host}}/api/public/{{slug}}
 
+### PÚBLICO: calendário de disponibilidade (exige o link liberado: GET /api/tenant/readiness)
+GET {{host}}/api/public/{{slug}}/availability/calendar?itemId={{corteId}}&days=7
+
 ### 15. PÚBLICO: o horário está livre? (sem professionalId = qualquer disponível)
 GET {{host}}/api/public/{{slug}}/availability?itemId={{corteId}}&at={{at}}
 
