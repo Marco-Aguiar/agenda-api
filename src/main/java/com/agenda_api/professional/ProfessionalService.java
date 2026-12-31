@@ -54,12 +54,14 @@ public class ProfessionalService {
     private final CatalogService catalog;
     private final TenantService tenants;
     private final RotationService rotation;
+    private final AgendaSourceService agendaSources;
 
     public ProfessionalService(ProfessionalRepository professionals, UserRepository users, WorkWindowRepository windows,
                                ScheduleExceptionRepository exceptions, ServiceOfferRepository offers,
                                AppointmentRepository appointments, CatalogService catalog, TenantService tenants,
-                               RotationService rotation) {
+                               RotationService rotation, AgendaSourceService agendaSources) {
         this.rotation = rotation;
+        this.agendaSources = agendaSources;
         this.professionals = professionals;
         this.users = users;
         this.windows = windows;
@@ -313,6 +315,31 @@ public class ProfessionalService {
         return items;
     }
 
+    // ------------------------------------------------------- fonte da agenda
+
+    @Transactional(readOnly = true)
+    public AgendaSourceService.AgendaSourceView agendaSource(UUID professionalId) {
+        manageable(professionalId);
+        return agendaSources.view(professionalId);
+    }
+
+    /** Declara que o profissional usa somente a agenda interna. Fica registrado quem declarou e quando. */
+    @Transactional
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
+    public AgendaSourceService.AgendaSourceView declareInternalAgenda(UUID professionalId) {
+        manageable(professionalId);
+        agendaSources.declareInternal(professionalId, CurrentUser.require().subjectId());
+        return agendaSources.view(professionalId);
+    }
+
+    @Transactional
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
+    public AgendaSourceService.AgendaSourceView revokeInternalAgenda(UUID professionalId) {
+        manageable(professionalId);
+        agendaSources.revokeInternal(professionalId, CurrentUser.require().subjectId());
+        return agendaSources.view(professionalId);
+    }
+
     // ------------------------------------------------------------------ apoio
 
     /** Dono: qualquer profissional. Profissional: só o próprio registro. */
@@ -329,6 +356,6 @@ public class ProfessionalService {
     private ProfessionalView view(Professional p, String email) {
         String mail = email != null ? email : users.findById(p.getUserId()).map(UserAccount::getEmail).orElse(null);
         return new ProfessionalView(p.getId(), p.getUserId(), p.getDisplayName(), mail, p.getBufferMin(),
-                p.getSlotStepMin(), p.isActive(), p.getCommissionPercent());
+                p.getSlotStepMin(), p.isActive(), p.getCommissionPercent(), agendaSources.view(p.getId()).source());
     }
 }

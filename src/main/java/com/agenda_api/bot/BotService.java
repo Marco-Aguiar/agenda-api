@@ -14,6 +14,7 @@ import com.agenda_api.common.error.ApiException;
 import com.agenda_api.customer.Customer;
 import com.agenda_api.customer.CustomerService;
 import com.agenda_api.notification.MessageTemplates;
+import com.agenda_api.professional.AgendaSourceService;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.professional.ServiceOffer;
@@ -55,12 +56,14 @@ public class BotService {
     private final CustomerService customers;
     private final BotSessionRepository sessions;
     private final FaqAnswerer faq;
+    private final AgendaSourceService agendaSources;
     private final Clock clock;
 
     public BotService(TenantService tenants, CatalogService catalog, ProfessionalRepository professionals,
                       ServiceOfferRepository offers, AvailabilityService availability, BookingService booking,
                       AppointmentService appointments, CustomerService customers, BotSessionRepository sessions,
-                      FaqAnswerer faq, Clock clock) {
+                      FaqAnswerer faq, AgendaSourceService agendaSources, Clock clock) {
+        this.agendaSources = agendaSources;
         this.tenants = tenants;
         this.catalog = catalog;
         this.professionals = professionals;
@@ -349,7 +352,10 @@ public class BotService {
     // ---------------------------------------------------------------- apoio
 
     private List<ServiceOffer> activeOffers() {
-        return offers.findAll().stream().filter(ServiceOffer::isActive).toList();
+        // Profissional sem fonte da agenda não é oferecido no bot.
+        java.util.Set<UUID> eligible = agendaSources.eligibleIds();
+        return offers.findAll().stream().filter(ServiceOffer::isActive)
+                .filter(o -> eligible.contains(o.getProfessionalId())).toList();
     }
 
     /** Número digitado pelo cliente, ou -1. */

@@ -221,7 +221,8 @@ public class BookingService {
         appointments.flush();
 
         CatalogItem item = catalog.requireActive(itemId);
-        var outcome = availability.searchDetailed(item.getId(), preferredProfessionalId, start);
+        // Painel (sem limites de cliente): a equipe pode escolher um profissional sem fonte da agenda.
+        var outcome = availability.searchDetailed(item.getId(), preferredProfessionalId, start, !enforceCustomerLimits);
         SlotFinder.Result result = outcome.result();
         if (!result.available()) {
             String message = outcome.unavailableReason() + ".";

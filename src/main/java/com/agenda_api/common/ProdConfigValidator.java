@@ -34,7 +34,9 @@ public class ProdConfigValidator implements ApplicationContextInitializer<Config
         secret(problems, property, "spring.datasource.password", 16);
         secret(problems, property, "spring.flyway.password", 16);
         secret(problems, property, "spring.data.redis.password", 16);
-        secret(problems, property, "agenda.whatsapp.token", 20);
+        secret(problems, property, "agenda.whatsapp.app-id", 5);
+        secret(problems, property, "agenda.whatsapp.config-id", 5);
+        secret(problems, property, "agenda.whatsapp.token-encryption-key", 32);
         secret(problems, property, "agenda.whatsapp.verify-token", 16);
         secret(problems, property, "agenda.whatsapp.app-secret", 16);
         secret(problems, property, "agenda.google.client-id", 8);
@@ -46,6 +48,12 @@ public class ProdConfigValidator implements ApplicationContextInitializer<Config
             problems.add("agenda.session.cookie-secure: obrigatório");
         } else if (!"true".equals(cookieSecure.trim())) {
             problems.add("agenda.session.cookie-secure: precisa ser true em produção");
+        }
+        String simulated = property.apply("agenda.whatsapp.simulated");
+        if (simulated == null || simulated.isBlank()) {
+            problems.add("agenda.whatsapp.simulated: obrigatório");
+        } else if (!"false".equals(simulated.trim())) {
+            problems.add("agenda.whatsapp.simulated: precisa ser false em produção");
         }
         String origins = property.apply("agenda.cors.allowed-origins");
         if (origins == null || origins.isBlank()) {

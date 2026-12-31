@@ -42,10 +42,32 @@ Content-Type: application/json
   "phone": "(15) 3333-4444",
   "primaryColor": "#1F2937",
   "secondaryColor": "#F59E0B",
-  "whatsappPhoneId": "dev-phone",
   "minCancelNoticeMin": 120,
   "autoCompleteHours": 12
 }
+
+### 3b. Conecta o WhatsApp do estabelecimento. Em desenvolvimento (WHATSAPP_SIMULATED=true) qualquer código serve
+### e nada é enviado à Meta; em modo real, code/wabaId/phoneNumberId vêm do Embedded Signup.
+POST {{host}}/api/integrations/whatsapp/connect
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{ "code": "dev", "wabaId": "100000000000001", "phoneNumberId": "200000000000001" }
+
+### 3c. Situação da conexão (nunca devolve token) e dados para abrir o Embedded Signup
+GET {{host}}/api/integrations/whatsapp
+Authorization: Bearer {{ownerToken}}
+
+### 3d. Templates na WABA do estabelecimento: cria os que faltam e atualiza o status (pode repetir)
+POST {{host}}/api/integrations/whatsapp/templates/sync
+Authorization: Bearer {{ownerToken}}
+
+### 3e. Desconectar (apaga o token localmente) e reconectar: descomente para testar
+# DELETE {{host}}/api/integrations/whatsapp
+# Authorization: Bearer {{ownerToken}}
+#
+# POST {{host}}/api/integrations/whatsapp/reconnect
+# Authorization: Bearer {{ownerToken}}
 
 ### 4. Horário de funcionamento (vitrine): segunda a sexta, 09:00 às 18:00
 PUT {{host}}/api/tenant/business-hours
@@ -100,6 +122,11 @@ Content-Type: application/json
 }
 
 > {% client.global.set("professionalId", response.body.id); %}
+
+### 8b. Fonte da agenda: sem Google conectado e sem esta declaração, o profissional não aparece no link público,
+### não entra no rodízio nem no bot. (DELETE na mesma rota revoga; GET /agenda-source mostra a situação.)
+PUT {{host}}/api/professionals/{{professionalId}}/agenda-source/internal
+Authorization: Bearer {{ownerToken}}
 
 ### 9. Login do profissional
 POST {{host}}/api/auth/login
@@ -227,7 +254,7 @@ Authorization: Bearer {{proToken}}
 GET {{host}}/api/notifications
 Authorization: Bearer {{ownerToken}}
 
-### 26. BOT: simula uma mensagem de WhatsApp chegando (precisa do whatsappPhoneId = dev-phone, passo 3)
+### 26. BOT: simula uma mensagem de WhatsApp chegando (o phone_number_id é o da conexão do passo 3b)
 ### As respostas do bot aparecem no LOG da aplicação ("[WhatsApp simulado]").
 POST {{host}}/api/bot/whatsapp
 Content-Type: application/json
@@ -235,7 +262,7 @@ Content-Type: application/json
 {
   "object": "whatsapp_business_account",
   "entry": [{ "changes": [{ "value": {
-    "metadata": { "phone_number_id": "dev-phone" },
+    "metadata": { "phone_number_id": "200000000000001" },
     "contacts": [{ "profile": { "name": "Cliente do Zap" }, "wa_id": "5515999990009" }],
     "messages": [{ "from": "5515999990009", "type": "text", "text": { "body": "menu" } }]
   } }] }]
@@ -247,7 +274,7 @@ Content-Type: application/json
 
 {
   "entry": [{ "changes": [{ "value": {
-    "metadata": { "phone_number_id": "dev-phone" },
+    "metadata": { "phone_number_id": "200000000000001" },
     "contacts": [{ "profile": { "name": "Cliente do Zap" } }],
     "messages": [{ "from": "5515999990009", "type": "text", "text": { "body": "1" } }]
   } }] }]

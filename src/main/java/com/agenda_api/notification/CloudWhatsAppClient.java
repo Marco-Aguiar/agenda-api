@@ -13,33 +13,38 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * WhatsApp Cloud API (Meta).
+ * WhatsApp Cloud API (Meta). Cada envio leva o token e o número do estabelecimento: não há token global.
  *
  * Texto livre serve para responder dentro da janela de 24h. Mensagem iniciada
  * pelo sistema fora dessa janela deve usar sendTemplate com template aprovado.
  */
-public class CloudWhatsAppClient implements WhatsAppClient {
+public class CloudWhatsAppClient {
+
+    /** A Meta respondeu 401: o token do estabelecimento não vale mais. */
+    public static class CredentialRejected extends IllegalStateException {
+        CredentialRejected(String message) {
+            super(message);
+        }
+    }
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
-    private final String token;
+    private final String graphUrl;
     private final String apiVersion;
 
-    public CloudWhatsAppClient(String token, String apiVersion) {
-        this.token = token;
+    public CloudWhatsAppClient(String graphUrl, String apiVersion) {
+        this.graphUrl = graphUrl;
         this.apiVersion = apiVersion;
     }
 
-    @Override
-    public void sendText(String phoneNumberId, String toE164, String text) {
+    public void sendText(String token, String phoneNumberId, String toE164, String text) {
         String body = "{\"messaging_product\":\"whatsapp\",\"to\":\"" + PhoneNumbers.digitsOnly(toE164)
                 + "\",\"type\":\"text\",\"text\":{\"body\":\"" + Json.escape(text) + "\"}}";
-        post(phoneNumberId, body);
+        post(token, phoneNumberId, body);
     }
 
-    @Override
-    public void sendTemplate(String phoneNumberId, String toE164, String templateName,
+    public void sendTemplate(String token, String phoneNumberId, String toE164, String templateName,
                              String languageCode, List<String> parameters, boolean authentication) {
-        post(phoneNumberId, templateBody(toE164, templateName, languageCode, parameters, authentication));
+        post(token, phoneNumberId, templateBody(toE164, templateName, languageCode, parameters, authentication));
     }
 
     static String templateBody(String toE164, String templateName, String languageCode,
@@ -80,12 +85,9 @@ public class CloudWhatsAppClient implements WhatsAppClient {
                 + "}}";
     }
 
-    private void post(String phoneNumberId, String body) {
-        if (phoneNumberId == null || phoneNumberId.isBlank()) {
-            throw new IllegalStateException("Estabelecimento sem 'whatsappPhoneId' configurado");
-        }
+    private void post(String token, String phoneNumberId, String body) {
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("https://graph.facebook.com/" + apiVersion + "/" + phoneNumberId + "/messages"))
+                .uri(URI.create(graphUrl + "/" + apiVersion + "/" + phoneNumberId + "/messages"))
                 .timeout(Duration.ofSeconds(5))
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
@@ -93,6 +95,9 @@ public class CloudWhatsAppClient implements WhatsAppClient {
                 .build();
         try {
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 401) {
+                throw new CredentialRejected("WhatsApp recusou a credencial do estabelecimento (401)");
+            }
             if (response.statusCode() >= 300) {
                 throw new IllegalStateException("WhatsApp respondeu " + response.statusCode() + ": " + response.body());
             }

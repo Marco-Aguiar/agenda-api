@@ -81,7 +81,6 @@ public class Tenant {
     public void setLogoUrl(String logoUrl) { this.logoUrl = logoUrl; }
     public void setPrimaryColor(String primaryColor) { this.primaryColor = primaryColor; }
     public void setSecondaryColor(String secondaryColor) { this.secondaryColor = secondaryColor; }
-    public void setWhatsappPhoneId(String whatsappPhoneId) { this.whatsappPhoneId = whatsappPhoneId; }
     public void setAddress(String address) { this.address = address; }
     public void setPhone(String phone) { this.phone = phone; }
     public void setMinCancelNoticeMin(int minCancelNoticeMin) { this.minCancelNoticeMin = minCancelNoticeMin; }

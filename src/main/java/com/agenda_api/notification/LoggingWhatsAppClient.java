@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.List;
 
-/** Não envia nada: só registra no log. É o padrão em desenvolvimento, quando não há token da Meta. */
+/** Não envia nada: só registra no log. É o modo simulado (agenda.whatsapp.simulated=true). */
 public class LoggingWhatsAppClient implements WhatsAppClient {
 
     private static final Logger log = LoggerFactory.getLogger(LoggingWhatsAppClient.class);
@@ -19,16 +19,16 @@ public class LoggingWhatsAppClient implements WhatsAppClient {
     }
 
     @Override
-    public void sendText(String phoneNumberId, String toE164, String text) {
-        log.info("[WhatsApp simulado] para {} (número {}): {}", LogMask.phone(toE164), phoneNumberId,
+    public void sendText(String toE164, String text) {
+        log.info("[WhatsApp simulado] para {}: {}", LogMask.phone(toE164),
                 hideContent ? "(conteúdo omitido)" : text);
     }
 
     @Override
-    public void sendTemplate(String phoneNumberId, String toE164, String templateName,
+    public void sendTemplate(String toE164, String templateName,
                              String languageCode, List<String> parameters, boolean authentication) {
         // Não registrar parâmetros: template de autenticação contém o código.
-        log.info("[WhatsApp simulado] template {} ({}) para {} (número {})",
-                templateName, languageCode, LogMask.phone(toE164), phoneNumberId);
+        log.info("[WhatsApp simulado] template {} ({}) para {}",
+                templateName, languageCode, LogMask.phone(toE164));
     }
 }

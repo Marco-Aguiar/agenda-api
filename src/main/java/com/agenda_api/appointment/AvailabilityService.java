@@ -1,6 +1,7 @@
 package com.agenda_api.appointment;
 
 import com.agenda_api.common.error.ApiException;
+import com.agenda_api.professional.AgendaSourceService;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.professional.ScheduleExceptionEntity;
@@ -50,12 +51,15 @@ public class AvailabilityService {
     private final ScheduleExceptionRepository exceptions;
     private final AppointmentRepository appointments;
     private final RotationService rotation;
+    private final AgendaSourceService agendaSources;
     private final Clock clock;
 
     public AvailabilityService(TenantService tenants, ProfessionalRepository professionals, ServiceOfferRepository offers,
                                WorkWindowRepository windows, ScheduleExceptionRepository exceptions,
-                               AppointmentRepository appointments, RotationService rotation, Clock clock) {
+                               AppointmentRepository appointments, RotationService rotation,
+                               AgendaSourceService agendaSources, Clock clock) {
         this.rotation = rotation;
+        this.agendaSources = agendaSources;
         this.tenants = tenants;
         this.professionals = professionals;
         this.offers = offers;
@@ -79,8 +83,19 @@ public class AvailabilityService {
      */
     @Transactional(readOnly = true)
     public SearchOutcome searchDetailed(UUID itemId, UUID preferredProfessionalId, Instant requested) {
+        return searchDetailed(itemId, preferredProfessionalId, requested, false);
+    }
+
+    /**
+     * @param staffChoice a equipe escolheu o profissional no painel: vale mesmo sem fonte da agenda definida.
+     *                    Nos demais casos (link, bot, rodízio) só entra quem tem fonte da agenda.
+     */
+    @Transactional(readOnly = true)
+    public SearchOutcome searchDetailed(UUID itemId, UUID preferredProfessionalId, Instant requested,
+                                        boolean staffChoice) {
         Tenant tenant = tenants.current();
-        List<ProfessionalAgenda> agendas = requireAgendas(tenant, itemId, preferredProfessionalId);
+        List<ProfessionalAgenda> agendas = requireAgendas(tenant, itemId, preferredProfessionalId,
+                staffChoice ? preferredProfessionalId : null);
         Instant now = clock.instant();
         SlotFinder.Result result = SlotFinder.search(agendas, preferredProfessionalId, requested, now);
         return new SearchOutcome(result, result.available() ? null
@@ -98,7 +113,7 @@ public class AvailabilityService {
     @Transactional(readOnly = true)
     public List<CalendarDay> calendar(UUID itemId, UUID preferredProfessionalId, LocalDate from, int days) {
         Tenant tenant = tenants.current();
-        List<ProfessionalAgenda> agendas = requireAgendas(tenant, itemId, preferredProfessionalId).stream()
+        List<ProfessionalAgenda> agendas = requireAgendas(tenant, itemId, preferredProfessionalId, null).stream()
                 .filter(a -> preferredProfessionalId == null || a.professionalId().equals(preferredProfessionalId))
                 .toList();
         LocalDate last = from.plusDays(days - 1);
@@ -114,8 +129,9 @@ public class AvailabilityService {
                 .toList())).toList();
     }
 
-    private List<ProfessionalAgenda> requireAgendas(Tenant tenant, UUID itemId, UUID preferredProfessionalId) {
-        List<ProfessionalAgenda> agendas = loadAgendas(tenant, itemId);
+    private List<ProfessionalAgenda> requireAgendas(Tenant tenant, UUID itemId, UUID preferredProfessionalId,
+                                                    UUID staffChosenId) {
+        List<ProfessionalAgenda> agendas = loadAgendas(tenant, itemId, staffChosenId);
         if (agendas.isEmpty()) throw ApiException.conflict("Nenhum profissional atende este serviço no momento");
         if (preferredProfessionalId != null
                 && agendas.stream().noneMatch(a -> a.professionalId().equals(preferredProfessionalId))) {
@@ -151,7 +167,7 @@ public class AvailabilityService {
         return offers.findByProfessionalIdAndServiceId(professionalId, itemId).filter(ServiceOffer::isActive);
     }
 
-    private List<ProfessionalAgenda> loadAgendas(Tenant tenant, UUID itemId) {
+    private List<ProfessionalAgenda> loadAgendas(Tenant tenant, UUID itemId, UUID staffChosenId) {
         ZoneId zone = ZoneId.of(tenant.getTimezone());
         Instant now = clock.instant();
         Instant rangeFrom = now.minus(Duration.ofDays(1));
@@ -161,8 +177,11 @@ public class AvailabilityService {
 
         Map<UUID, ServiceOffer> offerByProfessional = offers.findByServiceIdAndActiveTrue(itemId).stream()
                 .collect(Collectors.toMap(ServiceOffer::getProfessionalId, o -> o));
+        java.util.Set<UUID> eligible = agendaSources.eligibleIds();
         Map<UUID, Professional> activeById = professionals.findAllById(offerByProfessional.keySet()).stream()
-                .filter(Professional::isActive).collect(Collectors.toMap(Professional::getId, p -> p));
+                .filter(Professional::isActive)
+                .filter(p -> eligible.contains(p.getId()) || p.getId().equals(staffChosenId))
+                .collect(Collectors.toMap(Professional::getId, p -> p));
         if (activeById.isEmpty()) return List.of();
         // Ordem do rodízio: em "qualquer disponível", o SlotFinder fica com o primeiro da lista que
         // estiver livre no horário. É a mesma ordem na consulta de horários e na reserva.

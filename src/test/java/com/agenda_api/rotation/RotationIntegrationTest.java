@@ -305,6 +305,7 @@ class RotationIntegrationTest {
         }
         api.json(200, "PUT", "/api/professionals/" + id + "/work-windows", owner, windows + "]");
         offer(id, services);
+        api.internalAgenda(owner, id);
         return id;
     }
 

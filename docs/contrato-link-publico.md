@@ -12,11 +12,12 @@
 |---|---|
 | `SERVICES` | Pelo menos 1 serviço ou combo ativo |
 | `PROFESSIONALS` | Pelo menos 1 profissional ativo |
-| `PROFESSIONAL_SETUP` | Um mesmo profissional ativo com oferta ativa de item ativo (duração > 0, preço >= 0) **e** pelo menos 1 janela de trabalho |
+| `PROFESSIONAL_SETUP` | Um mesmo profissional ativo com oferta ativa de item ativo (duração > 0, preço >= 0), pelo menos 1 janela de trabalho **e** fonte da agenda definida (Google conectado ou agenda interna declarada) |
 | `BUSINESS_HOURS` | Horário de funcionamento do estabelecimento |
-| `WHATSAPP` | `whatsappPhoneId` preenchido em `PUT /api/tenant` |
+| `WHATSAPP` | Conexão ativa do WhatsApp Business do estabelecimento (`active: true` em `GET /api/integrations/whatsapp`). Preencher `whatsappPhoneId` não conta mais |
 
-Todos os itens que faltam vêm juntos. O Google Agenda é opcional e não entra.
+Todos os itens que faltam vêm juntos. Fonte da agenda e conexão do WhatsApp estão em
+[contrato-fonte-agenda-whatsapp.md](contrato-fonte-agenda-whatsapp.md).
 
 ## Trava do link público
 

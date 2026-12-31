@@ -5,6 +5,7 @@ import com.agenda_api.appointment.AppointmentRepository;
 import com.agenda_api.auth.CurrentUser;
 import com.agenda_api.auth.Role;
 import com.agenda_api.common.tenant.TenantContext;
+import com.agenda_api.professional.AgendaSourceService;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import org.springframework.stereotype.Service;
@@ -32,17 +33,19 @@ import java.util.stream.Collectors;
 @Service
 public class RotationService {
 
-    /** Uma linha da fila. next = primeiro entre os ativos. */
+    /** Uma linha da fila. next = primeiro entre os que recebem (ativos e com fonte da agenda definida). */
     public record QueueItem(int position, UUID professionalId, String professionalName, boolean active, int turns,
-                            int entryCredit, int pendingHolds, Instant lastTurnAt, boolean next) {}
+                            int entryCredit, int pendingHolds, Instant lastTurnAt, boolean next, boolean eligible) {}
 
     private final RotationRepository entries;
     private final ProfessionalRepository professionals;
     private final AppointmentRepository appointments;
+    private final AgendaSourceService agendaSources;
     private final Clock clock;
 
     public RotationService(RotationRepository entries, ProfessionalRepository professionals,
-                           AppointmentRepository appointments, Clock clock) {
+                           AppointmentRepository appointments, AgendaSourceService agendaSources, Clock clock) {
+        this.agendaSources = agendaSources;
         this.entries = entries;
         this.professionals = professionals;
         this.appointments = appointments;
@@ -95,7 +98,7 @@ public class RotationService {
         entry(professionalId).enterAt(floor, clock.instant());
     }
 
-    /** Fila atual para o dono e o gerente: ativos na ordem do rodízio, depois os inativos. */
+    /** Fila atual para o dono e o gerente: quem recebe na ordem do rodízio, depois inativos e sem fonte da agenda. */
     @Transactional(readOnly = true)
     public List<QueueItem> queue() {
         CurrentUser.requireRole(Role.OWNER, Role.MANAGER);
@@ -105,8 +108,10 @@ public class RotationService {
                 .collect(Collectors.toMap(RotationEntry::getProfessionalId, e -> e));
         Map<UUID, Integer> holds = pendingHolds();
 
-        List<UUID> ordered = new ArrayList<>(order(all.stream().filter(Professional::isActive).map(Professional::getId).toList()));
-        all.stream().filter(p -> !p.isActive()).map(Professional::getId).forEach(ordered::add);
+        java.util.Set<UUID> eligible = agendaSources.eligibleIds();
+        java.util.function.Predicate<Professional> receives = p -> p.isActive() && eligible.contains(p.getId());
+        List<UUID> ordered = new ArrayList<>(order(all.stream().filter(receives).map(Professional::getId).toList()));
+        all.stream().filter(receives.negate()).map(Professional::getId).forEach(ordered::add);
 
         List<QueueItem> out = new ArrayList<>();
         for (UUID id : ordered) {
@@ -114,7 +119,7 @@ public class RotationService {
             RotationEntry e = entryById.get(id);
             out.add(new QueueItem(out.size() + 1, id, p.getDisplayName(), p.isActive(), e == null ? 0 : e.getTurns(),
                     e == null ? 0 : e.getEntryCredit(), holds.getOrDefault(id, 0), e == null ? null : e.getLastTurnAt(),
-                    out.isEmpty() && p.isActive()));
+                    out.isEmpty() && receives.test(p), eligible.contains(id)));
         }
         return out;
     }

@@ -17,3 +17,6 @@ logging:
 agenda:
   session:
     cookie-secure: true
+  whatsapp:
+    # Produção nunca simula: sem as credenciais do app Meta a API não sobe.
+    simulated: false

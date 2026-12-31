@@ -57,8 +57,9 @@ Deve responder `{"status":"UP"}`.
 (cadastro, profissional, serviços, horários, reserva pública, confirmação, agenda, bloqueio, bot).
 Ele guarda os tokens e ids sozinho. **Ajuste a variável `@at`** no topo para uma data útil, entre 1 hora e 30 dias a partir de hoje.
 
-> O WhatsApp é **simulado** enquanto `WHATSAPP_TOKEN` estiver vazio: o código de verificação, os lembretes e as
-> respostas do bot aparecem no **log da aplicação**, em linhas `[WhatsApp simulado]`. É de lá que você copia o código no passo 17.
+> O WhatsApp é **simulado** em desenvolvimento (`WHATSAPP_SIMULATED=true`, o padrão): conectar o número não chama a
+> Meta, e o código de verificação, os lembretes e as respostas do bot aparecem no **log da aplicação**, em linhas
+> `[WhatsApp simulado]`. É de lá que você copia o código no passo 17.
 
 ## Rodando tudo no Docker (banco, Redis e API)
 
@@ -88,8 +89,9 @@ Tudo o que é de produção fica em `deploy/`. A API roda com `SPRING_PROFILES_A
 
 - **Não sobe com configuração insegura.** O `ProdConfigValidator` aborta a inicialização, listando só os nomes
   das propriedades, se faltar ou estiver fraco/com valor de exemplo: `JWT_SECRET`, `DB_APP_PASSWORD`,
-  `DB_OWNER_PASSWORD`, `REDIS_PASSWORD`, `WHATSAPP_TOKEN`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`,
-  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; e se `FRONTEND_URL`, `GOOGLE_REDIRECT_URI` ou alguma origem de
+  `DB_OWNER_PASSWORD`, `REDIS_PASSWORD`, `META_APP_ID`, `META_APP_SECRET`, `META_CONFIG_ID`,
+  `WHATSAPP_TOKEN_ENCRYPTION_KEY`, `WHATSAPP_VERIFY_TOKEN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; se o modo
+  simulado do WhatsApp estiver ligado; e se `FRONTEND_URL`, `GOOGLE_REDIRECT_URI` ou alguma origem de
   `CORS_ORIGINS` não for `https://` de um domínio público (nada de `localhost` nem `*`).
 - **Logs em JSON** (formato ECS, uma linha por evento) com `requestId`, `tenantId` e `userId`.
 - **IP e esquema do cliente** vêm do proxy (`X-Forwarded-*`), o que mantém o limite por IP funcionando.
@@ -164,10 +166,13 @@ Em servidor novo, suba a stack uma vez antes de restaurar: o Flyway cria o usuá
 | `REDIS_PASSWORD` | vazio | Senha do Redis. Obrigatória em produção |
 | `FRONTEND_URL` | `http://localhost:5173` | URL do painel, usada nos links enviados por e-mail |
 | `HEARTBEAT_JOBS_URL` | vazio | URL de ping dos jobs (ver Produção) |
-| `WHATSAPP_TOKEN` | vazio | Token da WhatsApp Cloud API. Vazio = simulado no log |
+| `WHATSAPP_SIMULATED` | `true` (sempre `false` em produção) | `true`: conectar não chama a Meta e as mensagens só vão para o log |
+| `META_APP_ID` | vazio | Id do app Meta usado no Embedded Signup |
+| `META_APP_SECRET` | vazio | Segredo do app Meta: troca do código por token e assinatura do webhook (`WHATSAPP_APP_SECRET` ainda é aceito) |
+| `META_CONFIG_ID` | vazio | Id da configuração do Embedded Signup |
+| `META_GRAPH_API_VERSION` | `v21.0` | Versão da Graph API (`WHATSAPP_API_VERSION` ainda é aceito) |
+| `WHATSAPP_TOKEN_ENCRYPTION_KEY` | vazio | Chave que cifra o token de cada estabelecimento no banco (`openssl rand -base64 48`) |
 | `WHATSAPP_VERIFY_TOKEN` | `dev-verify-token` | Token de verificação do webhook |
-| `WHATSAPP_APP_SECRET` | vazio | Segredo do app Meta. Se definido, a assinatura do webhook é exigida |
-| `WHATSAPP_API_VERSION` | `v21.0` | Versão da Graph API |
 | `GOOGLE_CLIENT_ID` | vazio | Client ID do OAuth 2.0 do Google Cloud |
 | `GOOGLE_CLIENT_SECRET` | vazio | Client Secret do OAuth 2.0 do Google Cloud |
 | `GOOGLE_REDIRECT_URI` | `http://localhost:8080/api/integrations/google/callback` | URI de redirecionamento registrada no Google Cloud Console |
@@ -181,33 +186,45 @@ Em servidor novo, suba a stack uma vez antes de restaurar: o Flyway cria o usuá
 | `LEGAL_TERMS_URL` / `LEGAL_PRIVACY_URL` | vazio | Link do texto publicado. Vazio = a API devolve o texto-base de `resources/legal` |
 | `LEGAL_CONSENT_TRANSACTIONAL_VERSION` / `LEGAL_CONSENT_MARKETING_VERSION` | `rascunho-1` | Versão dos textos de consentimento do link público |
 
-## Configuração do WhatsApp (token permanente)
+## Configuração do WhatsApp (por estabelecimento, Meta Embedded Signup)
 
-A API usa a **WhatsApp Cloud API** da Meta. Para enviar mensagens reais:
+A API usa a **WhatsApp Cloud API** da Meta. Não há token global: cada estabelecimento conecta o próprio WhatsApp
+Business pelo painel (Embedded Signup) e todo envio usa o token e o número dele. O token fica cifrado no banco
+(AES-256-GCM) e nunca aparece em resposta, log ou mensagem de erro. Contrato completo dos endpoints, do modo
+simulado e da migração: [docs/contrato-fonte-agenda-whatsapp.md](docs/contrato-fonte-agenda-whatsapp.md).
 
-**1. Criar um Usuário do Sistema (System User) no Meta Business Suite**
+**1. No app Meta** ([developers.facebook.com](https://developers.facebook.com))
 
-1. Acesse [business.facebook.com](https://business.facebook.com) → Configurações do Negócio → Usuários → Usuários do Sistema
-2. Crie um novo usuário do sistema com papel **Admin**
-3. Clique em **Adicionar Ativos** → selecione o app Meta → conceda acesso **completo**
+1. Adicione os produtos **WhatsApp** e **Facebook Login for Business** e crie uma configuração de Embedded Signup:
+   o id dela é o `META_CONFIG_ID`.
+2. Em Configurações do app → Básico, copie o **ID do app** (`META_APP_ID`) e a **chave secreta** (`META_APP_SECRET`).
+3. Em WhatsApp → Configuração, aponte o webhook para `https://<api>/api/bot/whatsapp` com o `WHATSAPP_VERIFY_TOKEN`
+   e assine o campo `messages`.
+4. Peça acesso avançado a `whatsapp_business_management` e `whatsapp_business_messaging` (App Review) e conclua a
+   verificação como Tech Provider. Antes disso, só contas de teste do próprio app conseguem conectar.
 
-**2. Atribuir o app ao usuário do sistema**
+**2. No ambiente**
 
-1. Configurações do Negócio → Contas → Apps → selecione seu app
-2. **Adicionar Pessoas** → selecione o usuário do sistema criado → papel **Admin**
+```
+WHATSAPP_SIMULATED=false
+META_APP_ID=<id do app>
+META_APP_SECRET=<chave secreta do app>
+META_CONFIG_ID=<id da configuração do Embedded Signup>
+WHATSAPP_TOKEN_ENCRYPTION_KEY=<openssl rand -base64 48>
+```
 
-**3. Gerar o token permanente**
+Em produção a API não sobe sem esses valores. Trocar `WHATSAPP_TOKEN_ENCRYPTION_KEY` invalida as conexões: cada
+estabelecimento precisa conectar de novo.
 
-1. Volte para Usuários do Sistema → selecione o usuário → **Gerar Novo Token**
-2. Selecione o app, defina expiração **Nunca** e marque as permissões:
-   - `whatsapp_business_messaging`
-   - `whatsapp_business_management`
-3. Copie o token e defina no `.env`:
-   ```
-   WHATSAPP_TOKEN=<token-gerado>
-   ```
+**3. Cada estabelecimento conecta**
 
-> **Custo zero:** mensagens de reação à ação do cliente (confirmação, cancelamento, remarcação, código de verificação) são enviadas dentro da janela de 24 h e não cobram template. Lembretes proativos (`ReminderService`) estão **desativados** no código para evitar custos.
+O dono abre o Embedded Signup no painel; ao final o painel chama `POST /api/integrations/whatsapp/connect` com o código
+temporário, o `wabaId` e o `phoneNumberId`. A API troca o código pelo token, assina o webhook da WABA, registra o
+número e cria os templates na WABA do estabelecimento. A aprovação dos templates é da Meta:
+`POST /api/integrations/whatsapp/templates/sync` atualiza a situação.
+
+> Mensagem iniciada pelo sistema (código de verificação, confirmação, lembrete) sai sempre por template aprovado.
+> As respostas do bot saem como texto livre, dentro da janela de 24 h aberta pela mensagem do cliente.
 
 ## Configuração do Google Calendar (OAuth por profissional)
 
@@ -241,6 +258,8 @@ Authorization: Bearer <token-do-profissional>
 ```
 
 A resposta é um redirect 302 para a tela de consentimento do Google. Após autorizar, o callback é processado automaticamente e o token OAuth é salvo. A partir daí, todo agendamento confirmado para aquele profissional cria um evento no Google Calendar e toda cancelamento ou remarcação cancela o evento anterior.
+
+Conectar o Google também define a **fonte da agenda** do profissional. Sem Google conectado e sem a declaração de que usa somente a agenda interna (`PUT /api/professionals/{id}/agenda-source/internal`), o profissional não aparece no link público nem recebe agendamento pelo rodízio e pelo bot. Desconectar o Google sem declarar a agenda interna o deixa inelegível. Detalhes em [docs/contrato-fonte-agenda-whatsapp.md](docs/contrato-fonte-agenda-whatsapp.md).
 
 **4. Verificar status da conexão**
 
@@ -309,7 +328,11 @@ Autenticação por cookie de sessão HttpOnly (`agenda_session` da equipe, `agen
 | `POST /api/auth/logout` | aberto | Encerra a sessão da equipe (apaga o cookie e invalida o token) |
 | `GET /api/public/{slug}/me/appointments` | cliente | Meus agendamentos |
 | `POST /api/public/{slug}/me/appointments/{id}/cancel` · `/reschedule` | cliente | Cancelar e remarcar |
-| `GET/POST /api/bot/whatsapp` | Meta | Webhook do WhatsApp |
+| `GET /api/professionals/{id}/agenda-source` · `PUT/DELETE .../agenda-source/internal` | dono, gerente, o próprio profissional | Fonte da agenda: situação, declarar e revogar "uso somente a agenda interna" ([contrato](docs/contrato-fonte-agenda-whatsapp.md)) |
+| `GET /api/integrations/whatsapp` | dono, gerente | Situação da conexão do WhatsApp e dados para abrir o Embedded Signup |
+| `POST /api/integrations/whatsapp/connect` · `/reconnect` · `DELETE /api/integrations/whatsapp` | dono | Conecta com o código do Embedded Signup, reconecta e desconecta |
+| `GET /api/integrations/whatsapp/templates` · `POST .../templates/sync` | dono, gerente · dono | Situação e provisionamento dos templates na WABA do estabelecimento |
+| `GET/POST /api/bot/whatsapp` | Meta | Webhook do WhatsApp (acha o estabelecimento pelo `phone_number_id` da conexão) |
 | `GET /api/integrations/google/connect` | staff | Inicia OAuth do Google Calendar (redireciona para o Google) |
 | `GET /api/integrations/google/callback` | aberto | Callback OAuth (chamado pelo Google após autorização) |
 | `GET /api/integrations/google/status` | staff | Verifica se o Google Calendar está conectado |
@@ -404,6 +427,7 @@ com.agenda_api
 ├── notification  fila de envio, sino, WhatsApp e e-mail
 ├── bot           bot de WhatsApp e webhook
 ├── integration   tokens OAuth de integrações externas (Google Calendar)
+├── whatsapp      conexão do WhatsApp por estabelecimento (Embedded Signup), templates e envio
 └── common        erros, tenant (RLS), utilitários
 ```
 
@@ -422,6 +446,7 @@ As migrations ficam em `src/main/resources/db/migration`. Histórico:
 | V7 | Papel MANAGER na constraint `users_role_check` |
 | V8 | Tabela `integration_tokens` (OAuth por profissional/provedor) |
 | V9 | Campo `google_event_id` em `appointments` |
+| V15 | Fonte da agenda do profissional (`professional_agenda_declarations`) e WhatsApp por estabelecimento (`whatsapp_connections`, `whatsapp_templates`); o webhook passa a achar o estabelecimento pela conexão |
 
 **Nunca edite uma migration já aplicada**: crie uma nova. O Flyway recusa a aplicação se uma migration antiga mudar.
 

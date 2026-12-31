@@ -20,8 +20,10 @@ public final class ProfessionalDtos {
     /** Campos nulos não são alterados. active só pode ser alterado pelo dono. */
     public record UpdateProfessionalRequest(@Size(max = 120) String displayName, Integer bufferMin, Integer slotStepMin, Boolean active) {}
 
+    /** agendaSource NONE = sem fonte da agenda: fora do link público, do rodízio e do bot até escolher. */
     public record ProfessionalView(UUID id, UUID userId, String displayName, String email, int bufferMin,
-                                   int slotStepMin, boolean active, BigDecimal commissionPercent) {}
+                                   int slotStepMin, boolean active, BigDecimal commissionPercent,
+                                   AgendaSourceService.Source agendaSource) {}
 
     /** Percentual do profissional sobre o valor pago: 0 a 100, com até 2 casas decimais. */
     public record UpdateCommissionRequest(BigDecimal commissionPercent) {}

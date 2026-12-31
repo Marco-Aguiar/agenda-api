@@ -73,11 +73,11 @@ Resposta `200`: ativos na ordem do rodízio, depois os inativos.
 [
   { "position": 1, "professionalId": "…", "professionalName": "Ana", "active": true,
     "turns": 3, "entryCredit": 0, "pendingHolds": 0,
-    "lastTurnAt": "2027-01-10T15:31:40Z", "next": true },
+    "lastTurnAt": "2027-01-10T15:31:40Z", "next": true, "eligible": true },
   { "position": 2, "professionalId": "…", "professionalName": "Novo", "active": true,
-    "turns": 0, "entryCredit": 3, "pendingHolds": 1, "lastTurnAt": "2027-01-11T12:00:00Z", "next": false },
+    "turns": 0, "entryCredit": 3, "pendingHolds": 1, "lastTurnAt": "2027-01-11T12:00:00Z", "next": false, "eligible": true },
   { "position": 3, "professionalId": "…", "professionalName": "Caio", "active": false,
-    "turns": 7, "entryCredit": 0, "pendingHolds": 0, "lastTurnAt": "2026-12-01T18:00:00Z", "next": false }
+    "turns": 7, "entryCredit": 0, "pendingHolds": 0, "lastTurnAt": "2026-12-01T18:00:00Z", "next": false, "eligible": true }
 ]
 ```
 
@@ -88,7 +88,8 @@ Resposta `200`: ativos na ordem do rodízio, depois os inativos.
 | `entryCredit` | crédito dado ao entrar/voltar para nivelar com quem menos recebeu; não é atendimento |
 | `pendingHolds` | reservas de rodízio aguardando confirmação (vez provisória) |
 | `lastTurnAt` | última vez que recebeu pela fila, ou quando entrou/voltou; `null` = nunca |
-| `next` | `true` só no primeiro ativo |
+| `next` | `true` só no primeiro que recebe (ativo e com fonte da agenda) |
+| `eligible` | `false` = sem fonte da agenda definida: fica no fim da fila e o rodízio nunca o escolhe ([contrato](contrato-fonte-agenda-whatsapp.md)) |
 
 `next` é o próximo da fila em geral. Quem recebe de fato um agendamento depende do serviço e do horário
 pedidos (o próximo pode não atender aquele serviço ou estar ocupado).

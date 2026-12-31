@@ -22,9 +22,12 @@ public final class TenantDtos {
         }
     }
 
-    /** Campos nulos não são alterados. Para limpar um texto, envie "". */
+    /**
+     * Campos nulos não são alterados. Para limpar um texto, envie "". whatsappPhoneId não é mais aceito aqui:
+     * o número vem da conexão em /api/integrations/whatsapp (o campo da resposta é legado).
+     */
     public record UpdateTenantRequest(@Size(max = 120) String name, @Size(max = 2048) String logoUrl, @Size(max = 16) String primaryColor, @Size(max = 16) String secondaryColor,
-                                      @Size(max = 300) String address, @Size(max = 32) String phone, @Size(max = 64) String whatsappPhoneId,
+                                      @Size(max = 300) String address, @Size(max = 32) String phone,
                                       Integer minCancelNoticeMin, Integer autoCompleteHours) {}
 
     /** weekday: 0 = domingo ... 6 = sábado. Horários em minutos desde 00:00. */

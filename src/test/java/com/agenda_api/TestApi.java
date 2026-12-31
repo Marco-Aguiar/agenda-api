@@ -32,9 +32,14 @@ public class TestApi implements AutoCloseable {
 
     /** enforceLegal=true liga agenda.legal.enforce, como em produção. */
     public TestApi(boolean enforceLegal) {
+        this(enforceLegal, new String[0]);
+    }
+
+    /** extraArgs: propriedades a mais (por exemplo, WhatsApp em modo real apontando para uma Meta falsa). */
+    public TestApi(boolean enforceLegal, String... extraArgs) {
         pg.start();
         redis.start();
-        app = AgendaApiApplication.application().run(
+        app = AgendaApiApplication.application().run(java.util.stream.Stream.concat(java.util.stream.Stream.of(
                 "--server.port=0",
                 "--spring.main.banner-mode=off",
                 "--spring.datasource.url=" + pg.getJdbcUrl(),
@@ -47,7 +52,7 @@ public class TestApi implements AutoCloseable {
                 "--spring.data.redis.port=" + redis.getMappedPort(6379),
                 "--agenda.jwt.secret=0123456789abcdef0123456789abcdef",
                 "--agenda.legal.enforce=" + enforceLegal,
-                "--agenda.jobs.initial-delay-ms=3600000");
+                "--agenda.jobs.initial-delay-ms=3600000"), java.util.Arrays.stream(extraArgs)).toArray(String[]::new));
         base = "http://localhost:" + app.getEnvironment().getProperty("local.server.port");
     }
 
@@ -87,8 +92,15 @@ public class TestApi implements AutoCloseable {
 
     /** WhatsApp e horário de funcionamento: o que falta para o link público depois de serviço e profissional. */
     public void enableWhatsAppAndHours(String tenantId) throws Exception {
-        sql("UPDATE tenants SET whatsapp_phone_id = 'wa-" + tenantId + "' WHERE id = '" + tenantId + "'");
+        // Conexão simulada (o padrão dos testes é agenda.whatsapp.simulated=true): sem token, nada sai de verdade.
+        sql("INSERT INTO whatsapp_connections(tenant_id, status, simulated, waba_id, phone_number_id) VALUES ('"
+                + tenantId + "', 'CONNECTED', true, '1000000001', 'wa-" + tenantId + "')");
         sql("INSERT INTO business_hours(tenant_id, weekday, open_min, close_min) VALUES ('" + tenantId + "', 1, 480, 1200)");
+    }
+
+    /** Fonte da agenda: sem ela o profissional não entra no link público, no rodízio nem no bot. */
+    public void internalAgenda(String token, String professionalId) throws Exception {
+        json(200, "PUT", "/api/professionals/" + professionalId + "/agenda-source/internal", token, null);
     }
 
     /** Como dono do banco (sem RLS): só para montar cenário. Devolve a primeira coluna da primeira linha. */

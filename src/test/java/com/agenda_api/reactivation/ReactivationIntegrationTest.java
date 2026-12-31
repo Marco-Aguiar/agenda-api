@@ -265,6 +265,7 @@ class ReactivationIntegrationTest {
         String token = api.app.getBean(JwtService.class).issue(new AuthPrincipal(
                 UUID.fromString((String) Json.path(created, "userId")), UUID.fromString(tenant), Role.PROFESSIONAL),
                 Duration.ofHours(1));
+        api.internalAgenda(owner, (String) Json.path(created, "id"));
         return new Staff((String) Json.path(created, "id"), token);
     }
 

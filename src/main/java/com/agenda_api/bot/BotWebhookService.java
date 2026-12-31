@@ -89,7 +89,7 @@ public class BotWebhookService {
         TenantContext.set(tenantId);
         try {
             for (String reply : bot.handle(phone, profileName, body == null ? "" : body)) {
-                whatsApp.sendText(phoneNumberId, phone, reply);
+                whatsApp.sendText(phone, reply); // sai pelo número e token do próprio estabelecimento
             }
             return true;
         } catch (RuntimeException e) {

@@ -18,7 +18,10 @@ class ProdConfigValidatorTest {
         config.put("spring.datasource.password", "Vq7mXw2LpR9tKz4N");
         config.put("spring.flyway.password", "Hn5cYb8JdS3gWf6M");
         config.put("spring.data.redis.password", "Tz1pQe4RvU7xAk9L");
-        config.put("agenda.whatsapp.token", "EAAGm0PX4ZCpsBAKq7mXw2LpR9tKz4N");
+        config.put("agenda.whatsapp.app-id", "1029384756102938");
+        config.put("agenda.whatsapp.config-id", "5647382910564738");
+        config.put("agenda.whatsapp.token-encryption-key", "pZ4kW8sQ1vN6yB3tR7mX2cJ9hL5dF0gAqUeYiOwT");
+        config.put("agenda.whatsapp.simulated", "false");
         config.put("agenda.whatsapp.verify-token", "Bw3nMk6VcX9zLq2P");
         config.put("agenda.whatsapp.app-secret", "9f8e7d6c5b4a39281706f5e4d3c2b1a0");
         config.put("agenda.google.client-id", "1234567890-abc.apps.googleusercontent.com");
@@ -76,6 +79,20 @@ class ProdConfigValidatorTest {
         assertThat(ProdConfigValidator.problems(config::get)).hasSize(3);
     }
 
+    /** Sem as credenciais do app Meta ou com o modo simulado ligado, produção não sobe. */
+    @Test
+    void recusaWhatsAppSimuladoOuSemAppMetaEmProducao() {
+        Map<String, String> config = valid();
+        config.put("agenda.whatsapp.simulated", "true");
+        config.remove("agenda.whatsapp.app-id");
+        config.remove("agenda.whatsapp.token-encryption-key");
+
+        assertThat(ProdConfigValidator.problems(config::get)).containsExactlyInAnyOrder(
+                "agenda.whatsapp.simulated: precisa ser false em produção",
+                "agenda.whatsapp.app-id: obrigatório",
+                "agenda.whatsapp.token-encryption-key: obrigatório");
+    }
+
     @Test
     void recusaCookieDeSessaoSemSecure() {
         Map<String, String> config = valid();
@@ -90,11 +107,12 @@ class ProdConfigValidatorTest {
     void aplicacaoNaoSobeEmProducaoSemSegredos() {
         assertThatThrownBy(() -> AgendaApiApplication.application().run(
                 "--spring.profiles.active=prod", "--spring.main.banner-mode=off",
-                "--agenda.jwt.secret=", "--agenda.whatsapp.token=", "--agenda.google.client-secret="))
+                "--agenda.jwt.secret=", "--agenda.whatsapp.app-id=", "--agenda.google.client-secret="))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Configuração de produção inválida")
                 .hasMessageContaining("agenda.jwt.secret")
                 .hasMessageContaining("spring.datasource.password")
+                .hasMessageContaining("agenda.whatsapp.app-id")
                 .hasMessageContaining("agenda.cors.allowed-origins");
     }
 }

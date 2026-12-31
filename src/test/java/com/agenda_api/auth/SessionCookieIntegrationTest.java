@@ -45,6 +45,7 @@ class SessionCookieIntegrationTest {
                 "[{\"weekday\":1,\"startMin\":480,\"endMin\":1200}]");
         api.json(200, "PUT", "/api/professionals/" + pro + "/services", ownerToken,
                 "[{\"serviceId\":\"" + service + "\",\"durationMin\":30,\"priceCents\":5000,\"active\":true}]");
+        api.internalAgenda(ownerToken, pro);
         api.enableWhatsAppAndHours(tenantA);
     }
 

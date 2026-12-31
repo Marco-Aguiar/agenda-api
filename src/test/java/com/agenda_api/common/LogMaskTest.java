@@ -39,8 +39,8 @@ class LogMaskTest {
     @Test
     void simuladoresEmProducaoNaoExpoemCodigoTokenNemTelefone() {
         String logged = capture(() -> {
-            new LoggingWhatsAppClient(true).sendText("1055", PHONE, "Seu código é " + CODE);
-            new LoggingWhatsAppClient(true).sendTemplate("1055", PHONE, "codigo_verificacao", "pt_BR", List.of(CODE), true);
+            new LoggingWhatsAppClient(true).sendText(PHONE, "Seu código é " + CODE);
+            new LoggingWhatsAppClient(true).sendTemplate(PHONE, "codigo_verificacao", "pt_BR", List.of(CODE), true);
             new LoggingEmailSender(true).send("maria@dominio.com", "Redefinição de senha",
                     "https://app/reset?token=" + TOKEN);
         });
@@ -50,7 +50,7 @@ class LogMaskTest {
 
     @Test
     void simuladorEmDesenvolvimentoMostraOCodigoMasNuncaOTelefone() {
-        String logged = capture(() -> new LoggingWhatsAppClient(false).sendText("1055", PHONE, "Seu código é " + CODE));
+        String logged = capture(() -> new LoggingWhatsAppClient(false).sendText(PHONE, "Seu código é " + CODE));
 
         assertThat(logged).contains(CODE).doesNotContain(PHONE);
     }

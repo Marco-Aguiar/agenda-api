@@ -44,7 +44,7 @@ class BotWebhookServiceTest {
         AtomicInteger botCalls = new AtomicInteger();
         AtomicInteger sends = new AtomicInteger();
         BotWebhookService service = service(new FakeDeduplicator(), botCalls,
-                whatsApp((phoneNumberId, to, text) -> sends.incrementAndGet()), SECRET);
+                whatsApp((to, text) -> sends.incrementAndGet()), SECRET);
 
         service.process(BODY, sign(SECRET, BODY));
         service.process(BODY, sign(SECRET, BODY));
@@ -56,7 +56,7 @@ class BotWebhookServiceTest {
     @Test
     void semAppSecretWebhookEhRejeitado() throws Exception {
         BotWebhookService service = service(new FakeDeduplicator(), new AtomicInteger(),
-                whatsApp((phoneNumberId, to, text) -> { }), "");
+                whatsApp((to, text) -> { }), "");
 
         ApiException exception = assertThrows(ApiException.class,
                 () -> service.process(BODY, sign(SECRET, BODY)));
@@ -67,7 +67,7 @@ class BotWebhookServiceTest {
     @Test
     void assinaturaInvalidaEhRejeitada() {
         BotWebhookService service = service(new FakeDeduplicator(), new AtomicInteger(),
-                whatsApp((phoneNumberId, to, text) -> { }), SECRET);
+                whatsApp((to, text) -> { }), SECRET);
 
         ApiException exception = assertThrows(ApiException.class,
                 () -> service.process(BODY, "sha256=assinatura-invalida"));
@@ -80,7 +80,7 @@ class BotWebhookServiceTest {
         FakeDeduplicator deduplicator = new FakeDeduplicator();
         AtomicInteger attempts = new AtomicInteger();
         BotWebhookService service = service(deduplicator, new AtomicInteger(),
-                whatsApp((phoneNumberId, to, text) -> {
+                whatsApp((to, text) -> {
                     if (attempts.incrementAndGet() == 1) {
                         throw new IllegalStateException("Meta indisponível");
                     }
@@ -108,7 +108,7 @@ class BotWebhookServiceTest {
         };
 
         BotService bot = new BotService(null, null, null, null, null, null,
-                null, null, null, null, null) {
+                null, null, null, null, null, null) {
             @Override
             public List<String> handle(String phone, String profileName, String body) {
                 botCalls.incrementAndGet();
@@ -122,12 +122,12 @@ class BotWebhookServiceTest {
     private static WhatsAppClient whatsApp(TextSender sender) {
         return new WhatsAppClient() {
             @Override
-            public void sendText(String phoneNumberId, String toE164, String text) {
-                sender.send(phoneNumberId, toE164, text);
+            public void sendText(String toE164, String text) {
+                sender.send(toE164, text);
             }
 
             @Override
-            public void sendTemplate(String phoneNumberId, String toE164, String templateName,
+            public void sendTemplate(String toE164, String templateName,
                                      String languageCode, List<String> parameters, boolean authentication) {
                 throw new UnsupportedOperationException("Template não usado neste teste");
             }
@@ -136,7 +136,7 @@ class BotWebhookServiceTest {
 
     @FunctionalInterface
     private interface TextSender {
-        void send(String phoneNumberId, String toE164, String text);
+        void send(String toE164, String text);
     }
 
     private static String sign(String secret, String body) throws Exception {

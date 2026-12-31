@@ -51,10 +51,20 @@ class PublicationAndCalendarIntegrationTest {
         offer(s, pro, service, true);
         assertMissing(s, "PROFESSIONAL_SETUP", "BUSINESS_HOURS", "WHATSAPP"); // oferta sem expediente não basta
         windows(s, pro);
+        assertMissing(s, "PROFESSIONAL_SETUP", "BUSINESS_HOURS", "WHATSAPP"); // sem fonte da agenda não basta
+        api.internalAgenda(s.token(), pro);
         assertMissing(s, "BUSINESS_HOURS", "WHATSAPP");
         api.json(200, "PUT", "/api/tenant/business-hours", s.token(), "[{\"weekday\":1,\"openMin\":480,\"closeMin\":1200}]");
         assertMissing(s, "WHATSAPP");
+        // Preencher o id do número à mão não libera mais: só a conexão ativa conta.
         api.json(200, "PUT", "/api/tenant", s.token(), "{\"whatsappPhoneId\":\"wa-pronto\"}");
+        api.sql("UPDATE tenants SET whatsapp_phone_id = 'wa-manual-" + s.tenant() + "' WHERE id = '" + s.tenant() + "'");
+        assertMissing(s, "WHATSAPP");
+        Object connected = api.json(200, "POST", "/api/integrations/whatsapp/connect", s.token(),
+                "{\"code\":\"qualquer\",\"wabaId\":\"100000000000001\",\"phoneNumberId\":\"200000000000001\"}");
+        assertThat(Json.path(connected, "status")).isEqualTo("CONNECTED");
+        assertThat(Json.path(connected, "simulated")).isEqualTo(true);
+        assertThat(Json.path(connected, "mode")).isEqualTo("SIMULATED");
 
         assertMissing(s);
         assertThat(bookingEnabled(s)).isTrue();
@@ -67,6 +77,14 @@ class PublicationAndCalendarIntegrationTest {
         api.json(200, "PUT", "/api/catalog/" + service, s.token(), "{\"active\":true}");
         api.json(200, "PUT", "/api/professionals/" + pro, s.token(), "{\"active\":false}");
         assertMissing(s, "PROFESSIONALS", "PROFESSIONAL_SETUP");
+        api.json(200, "PUT", "/api/professionals/" + pro, s.token(), "{\"active\":true}");
+        assertMissing(s);
+        assertThat(Json.path(api.json(200, "DELETE", "/api/integrations/whatsapp", s.token(), null), "status"))
+                .isEqualTo("DISCONNECTED");
+        assertMissing(s, "WHATSAPP");
+        assertThat(Json.path(api.json(200, "POST", "/api/integrations/whatsapp/reconnect", s.token(), null), "status"))
+                .isEqualTo("CONNECTED");
+        assertMissing(s);
 
         assertThat(api.send("GET", "/api/tenant/readiness", null, null).statusCode()).isEqualTo(401);
     }
@@ -82,7 +100,7 @@ class PublicationAndCalendarIntegrationTest {
         String token = accessToken(s, phone);
         String pending = (String) Json.path(hold(s, pro, day, "09:30", phone(), 201), "appointmentId");
 
-        api.sql("UPDATE tenants SET whatsapp_phone_id = NULL WHERE id = '" + s.tenant() + "'");
+        api.sql("UPDATE whatsapp_connections SET status = 'ERROR' WHERE tenant_id = '" + s.tenant() + "'");
         String before = counts(s);
 
         assertThat(bookingEnabled(s)).isFalse();
@@ -177,7 +195,7 @@ class PublicationAndCalendarIntegrationTest {
         assertThat(api.send("GET", base + "&itemId=" + b.service() + "&professionalId=" + ana, null, null).statusCode())
                 .isEqualTo(400);
 
-        api.sql("UPDATE tenants SET whatsapp_phone_id = NULL WHERE id = '" + a.tenant() + "'");
+        api.sql("UPDATE whatsapp_connections SET status = 'ERROR' WHERE tenant_id = '" + a.tenant() + "'");
         assertMissing(a, "WHATSAPP");
         assertMissing(b);
     }
@@ -218,6 +236,7 @@ class PublicationAndCalendarIntegrationTest {
         String pro = professional(s);
         offer(s, pro, s.service(), true);
         windows(s, pro);
+        api.internalAgenda(s.token(), pro);
         return pro;
     }
 

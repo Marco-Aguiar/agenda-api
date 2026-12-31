@@ -63,6 +63,7 @@ class LgpdIntegrationTest {
         api.json(200, "PUT", "/api/professionals/" + ana + "/work-windows", owner, windows + "]");
         api.json(200, "PUT", "/api/professionals/" + ana + "/services", owner,
                 "[{\"serviceId\":\"" + service + "\",\"durationMin\":30,\"priceCents\":5000,\"active\":true}]");
+        api.internalAgenda(owner, ana);
         Object manager = api.json(201, "POST", "/api/auth/managers", owner,
                 "{\"name\":\"Gerente\",\"email\":\"gerente@a.test\",\"password\":\"senha-segura-2\"}");
         managerToken = staffToken((String) Json.path(manager, "userId"), Role.MANAGER);

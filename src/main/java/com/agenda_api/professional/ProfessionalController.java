@@ -97,6 +97,23 @@ public class ProfessionalController {
         service.deleteException(id, exceptionId);
     }
 
+    /** Fonte da agenda: GOOGLE, INTERNAL ou NONE (inelegível para o link público, o rodízio e o bot). */
+    @GetMapping("/{id}/agenda-source")
+    public AgendaSourceService.AgendaSourceView agendaSource(@PathVariable UUID id) {
+        return service.agendaSource(id);
+    }
+
+    /** Declara que o profissional usa somente a agenda interna da Temlina. */
+    @PutMapping("/{id}/agenda-source/internal")
+    public AgendaSourceService.AgendaSourceView declareInternalAgenda(@PathVariable UUID id) {
+        return service.declareInternalAgenda(id);
+    }
+
+    @DeleteMapping("/{id}/agenda-source/internal")
+    public AgendaSourceService.AgendaSourceView revokeInternalAgenda(@PathVariable UUID id) {
+        return service.revokeInternalAgenda(id);
+    }
+
     @GetMapping("/{id}/services")
     public List<OfferDto> offers(@PathVariable UUID id) {
         return service.offers(id);

@@ -49,6 +49,7 @@ class GoogleCalendarServiceTokenTest {
                 tokens,
                 professionals,
                 stateStore,
+                new com.agenda_api.professional.AgendaSourceService(null, tokens, java.time.Clock.systemUTC()),
                 "client-id-de-teste",
                 "client-secret-de-teste",
                 "http://localhost:8080/api/integrations/google/callback");

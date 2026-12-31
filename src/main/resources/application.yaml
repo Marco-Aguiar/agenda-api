@@ -76,11 +76,19 @@ agenda:
     # URL de ping (Healthchecks/UptimeRobot) chamada quando a rodada dos jobs termina sem erro. Vazio = desligado.
     jobs-url: ${HEARTBEAT_JOBS_URL:}
   whatsapp:
-    # Sem token, as mensagens só aparecem no log (modo de desenvolvimento).
-    token: ${WHATSAPP_TOKEN:}
-    api-version: ${WHATSAPP_API_VERSION:v21.0}
+    # Cada estabelecimento conecta o próprio WhatsApp Business pelo Embedded Signup (não há token global).
+    # simulated=true (padrão fora de produção): conectar não chama a Meta e as mensagens só aparecem no log.
+    # Para testar de verdade: WHATSAPP_SIMULATED=false e as credenciais do app Meta abaixo.
+    simulated: ${WHATSAPP_SIMULATED:true}
+    app-id: ${META_APP_ID:}
+    # Também valida a assinatura do webhook. WHATSAPP_APP_SECRET é o nome antigo da mesma variável.
+    app-secret: ${META_APP_SECRET:${WHATSAPP_APP_SECRET:}}
+    # Configuração do Embedded Signup (Facebook Login for Business) criada no app Meta.
+    config-id: ${META_CONFIG_ID:}
+    api-version: ${META_GRAPH_API_VERSION:${WHATSAPP_API_VERSION:v21.0}}
+    # Cifra, em repouso, o token de cada estabelecimento. Valor longo e aleatório; trocar invalida as conexões.
+    token-encryption-key: ${WHATSAPP_TOKEN_ENCRYPTION_KEY:}
     verify-token: ${WHATSAPP_VERIFY_TOKEN:}
-    app-secret: ${WHATSAPP_APP_SECRET:}
     templates:
       verification-code: ${WHATSAPP_TEMPLATE_VERIFICATION_CODE:codigo_verificacao}
       booking-confirmed: ${WHATSAPP_TEMPLATE_BOOKING_CONFIRMED:agendamento_confirmado}

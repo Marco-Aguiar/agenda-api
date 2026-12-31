@@ -9,7 +9,6 @@ import com.agenda_api.common.tenant.TenantContext;
 import com.agenda_api.customer.Customer;
 import com.agenda_api.customer.CustomerRepository;
 import com.agenda_api.professional.ProfessionalRepository;
-import com.agenda_api.tenant.TenantService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -33,7 +32,6 @@ public class NotificationService {
     private final UserRepository users;
     private final ProfessionalRepository professionals;
     private final CustomerRepository customers;
-    private final TenantService tenants;
     private final WhatsAppClient whatsApp;
     private final EmailSender email;
     private final Clock clock;
@@ -41,13 +39,12 @@ public class NotificationService {
 
     public NotificationService(NotificationRepository notifications, UserRepository users,
                                ProfessionalRepository professionals, CustomerRepository customers,
-                               TenantService tenants, WhatsAppClient whatsApp, EmailSender email, Clock clock,
+                               WhatsAppClient whatsApp, EmailSender email, Clock clock,
                                WhatsAppTemplateConfig templates) {
         this.notifications = notifications;
         this.users = users;
         this.professionals = professionals;
         this.customers = customers;
-        this.tenants = tenants;
         this.whatsApp = whatsApp;
         this.email = email;
         this.clock = clock;
@@ -197,10 +194,8 @@ public class NotificationService {
                     throw new IllegalStateException("Notificação de WhatsApp sem destinatário");
                 }
                 if (phone == null) throw new IllegalStateException("Destinatário sem celular");
-                String phoneNumberId = tenants.current().getWhatsappPhoneId();
                 if (n.getTemplateName() != null && !n.getTemplateName().isBlank()) {
                     whatsApp.sendTemplate(
-                            phoneNumberId,
                             phone,
                             n.getTemplateName(),
                             n.getTemplateLanguage(),

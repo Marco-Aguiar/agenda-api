@@ -27,6 +27,7 @@ import com.agenda_api.appointment.AppointmentSource;
 import com.agenda_api.legal.ConsentService;
 import com.agenda_api.legal.ConsentService.ConsentStatus;
 import com.agenda_api.legal.ConsentType;
+import com.agenda_api.professional.AgendaSourceService;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.professional.ServiceOffer;
@@ -73,6 +74,7 @@ public class PublicBookingService {
     private final com.agenda_api.customer.CustomerRepository customers;
     private final ConsentService consents;
     private final ReadinessService readiness;
+    private final AgendaSourceService agendaSources;
     private final Clock clock;
 
     public PublicBookingService(TenantService tenants, CatalogService catalog, ProfessionalRepository professionals,
@@ -80,8 +82,9 @@ public class PublicBookingService {
                                 BookingService booking, AppointmentService appointmentService,
                                 AppointmentViews views, JwtService jwt,
                                 com.agenda_api.customer.CustomerRepository customers, ConsentService consents,
-                                ReadinessService readiness, Clock clock) {
+                                ReadinessService readiness, AgendaSourceService agendaSources, Clock clock) {
         this.clock = clock;
+        this.agendaSources = agendaSources;
         this.readiness = readiness;
         this.consents = consents;
         this.customers = customers;
@@ -104,8 +107,9 @@ public class PublicBookingService {
         Map<UUID, List<ServiceOffer>> offersByProfessional = offers.findAll().stream().filter(ServiceOffer::isActive)
                 .collect(Collectors.groupingBy(ServiceOffer::getProfessionalId));
 
+        java.util.Set<UUID> eligible = agendaSources.eligibleIds();
         List<PublicProfessional> pros = activeProfessionals.stream()
-                .filter(p -> offersByProfessional.containsKey(p.getId()))
+                .filter(p -> offersByProfessional.containsKey(p.getId()) && eligible.contains(p.getId()))
                 .map(p -> new PublicProfessional(p.getId(), p.getDisplayName(), offersByProfessional.get(p.getId()).stream()
                         .map(o -> new PublicOffer(o.getServiceId(), o.getDurationMin(), o.getPriceCents())).toList()))
                 .toList();

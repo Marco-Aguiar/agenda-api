@@ -1,6 +1,7 @@
 package com.agenda_api.integration;
 
 import com.agenda_api.common.error.ApiException;
+import com.agenda_api.professional.AgendaSourceService;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.google.api.client.auth.oauth2.AuthorizationCodeRequestUrl;
@@ -11,6 +12,7 @@ import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.calendar.CalendarScopes;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,12 +24,13 @@ import java.util.UUID;
 @Service
 public class GoogleCalendarService {
 
-    private static final String PROVIDER = "google_calendar";
+    public static final String PROVIDER = "google_calendar";
     private static final List<String> SCOPES = List.of(CalendarScopes.CALENDAR_EVENTS);
 
     private final IntegrationTokenRepository tokens;
     private final ProfessionalRepository professionals;
     private final GoogleOAuthStateStore stateStore;
+    private final AgendaSourceService agendaSources;
     private final GoogleAuthorizationCodeFlow flow;
     private final String redirectUri;
     private final String clientId;
@@ -36,12 +39,14 @@ public class GoogleCalendarService {
     public GoogleCalendarService(IntegrationTokenRepository tokens,
                                  ProfessionalRepository professionals,
                                  GoogleOAuthStateStore stateStore,
+                                 AgendaSourceService agendaSources,
                                  @Value("${agenda.google.client-id}") String clientId,
                                  @Value("${agenda.google.client-secret}") String clientSecret,
                                  @Value("${agenda.google.redirect-uri}") String redirectUri) {
         this.tokens = tokens;
         this.professionals = professionals;
         this.stateStore = stateStore;
+        this.agendaSources = agendaSources;
         this.redirectUri = redirectUri;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
@@ -83,6 +88,8 @@ public class GoogleCalendarService {
                 .orElseThrow(() -> ApiException.badRequest("Estado OAuth inválido ou expirado"));
     }
 
+    /** Conectar muda a fonte da agenda do profissional para o Google: o link público precisa refletir. */
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     @Transactional
     public void completeCallback(String code, GoogleOAuthStateStore.PendingConnection pending) {
         Professional professional = professionals.findById(pending.professionalId())
@@ -112,6 +119,7 @@ public class GoogleCalendarService {
                                 response.getAccessToken(), response.getRefreshToken(),
                                 expiresAt, String.join(" ", SCOPES)))
                 );
+        agendaSources.onGoogleConnected(pending.professionalId(), pending.userId());
     }
 
     /**
@@ -127,6 +135,8 @@ public class GoogleCalendarService {
                 .ifPresent(token -> token.refresh(accessToken, refreshToken, expiresAt));
     }
 
+    /** Sem Google e sem declaração de agenda interna, o profissional volta a ficar inelegível. */
+    @CacheEvict(value = "publicInfo", key = "T(com.agenda_api.common.tenant.TenantContext).require().toString()")
     @Transactional
     public void disconnect(UUID professionalId) {
         tokens.deleteByProfessionalIdAndProvider(professionalId, PROVIDER);

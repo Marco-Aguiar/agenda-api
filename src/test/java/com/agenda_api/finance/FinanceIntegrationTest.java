@@ -539,6 +539,7 @@ class FinanceIntegrationTest {
                 "{\"displayName\":\"Pro " + email + "\",\"email\":\"" + email + "\",\"password\":\"senha-segura-1\"}");
         String id = (String) Json.path(created, "id");
         api.json(200, "PUT", "/api/professionals/" + id + "/commission", owner, "{\"commissionPercent\":" + percent + "}");
+        api.internalAgenda(owner, id);
         // Token emitido direto: o login tem limite por IP e a suíte cria muitos profissionais.
         String token = api.app.getBean(JwtService.class).issue(new AuthPrincipal(
                 UUID.fromString((String) Json.path(created, "userId")),

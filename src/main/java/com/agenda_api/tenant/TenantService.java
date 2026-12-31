@@ -61,7 +61,6 @@ public class TenantService {
         if (r.secondaryColor() != null) t.setSecondaryColor(color(r.secondaryColor()));
         if (r.address() != null) t.setAddress(blankToNull(r.address()));
         if (r.phone() != null) t.setPhone(blankToNull(r.phone()));
-        if (r.whatsappPhoneId() != null) t.setWhatsappPhoneId(blankToNull(r.whatsappPhoneId()));
         if (r.minCancelNoticeMin() != null) {
             if (r.minCancelNoticeMin() < 0) throw ApiException.badRequest("Antecedência mínima não pode ser negativa");
             t.setMinCancelNoticeMin(r.minCancelNoticeMin());
