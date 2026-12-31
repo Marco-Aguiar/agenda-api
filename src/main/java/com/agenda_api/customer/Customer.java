@@ -26,7 +26,7 @@ public class Customer {
 
     private String email;
 
-    @Column(nullable = false)
+    /** Nulo só no cliente anonimizado. */
     private String phone;
 
     @Column(name = "phone_verified_at")
@@ -44,6 +44,10 @@ public class Customer {
 
     @Column(name = "reactivation_opt_out_by")
     private UUID reactivationOptOutBy;
+
+    /** Excluído a pedido (LGPD): dados pessoais removidos, histórico financeiro preservado. */
+    @Column(name = "anonymized_at")
+    private Instant anonymizedAt;
 
     protected Customer() {}
 
@@ -70,6 +74,16 @@ public class Customer {
 
     public Instant getReactivationOptOutAt() { return reactivationOptOutAt; }
     public UUID getReactivationOptOutBy() { return reactivationOptOutBy; }
+
+    public Instant getAnonymizedAt() { return anonymizedAt; }
+
+    public void anonymize(Instant at) {
+        this.name = "Cliente removido";
+        this.email = null;
+        this.phone = null;
+        this.phoneVerifiedAt = null;
+        this.anonymizedAt = at;
+    }
 
     public void setReactivationOptOut(Instant at, UUID by) {
         this.reactivationOptOutAt = at;

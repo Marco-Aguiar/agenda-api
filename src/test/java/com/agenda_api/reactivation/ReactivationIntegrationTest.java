@@ -265,8 +265,12 @@ class ReactivationIntegrationTest {
 
     private static String customer(String tenantId, int registeredDaysAgo) throws Exception {
         int n = SEQ.incrementAndGet();
-        return api.sql("INSERT INTO customers(tenant_id, name, phone, created_at) VALUES ('" + tenantId + "', 'Cliente " + n
+        String id = api.sql("INSERT INTO customers(tenant_id, name, phone, created_at) VALUES ('" + tenantId + "', 'Cliente " + n
                 + "', '+55119" + String.format("%08d", n) + "', now() - interval '" + registeredDaysAgo + " days') RETURNING id");
+        // Com consentimento de marketing: sem ele o cliente é inelegível (coberto em LgpdIntegrationTest).
+        api.sql("INSERT INTO customer_consents(tenant_id, customer_id, type, text_version, source) VALUES ('" + tenantId
+                + "','" + id + "','MARKETING','teste','PANEL')");
+        return id;
     }
 
     /** Visita concluída e paga há N dias (o pagamento passa pela API, como na vida real). */

@@ -23,6 +23,10 @@ import com.agenda_api.catalog.CatalogService;
 import com.agenda_api.common.error.ApiException;
 import com.agenda_api.common.tenant.TenantContext;
 import com.agenda_api.customer.Customer;
+import com.agenda_api.appointment.AppointmentSource;
+import com.agenda_api.legal.ConsentService;
+import com.agenda_api.legal.ConsentService.ConsentStatus;
+import com.agenda_api.legal.ConsentType;
 import com.agenda_api.professional.Professional;
 import com.agenda_api.professional.ProfessionalRepository;
 import com.agenda_api.professional.ServiceOffer;
@@ -62,12 +66,14 @@ public class PublicBookingService {
     private final AppointmentViews views;
     private final JwtService jwt;
     private final com.agenda_api.customer.CustomerRepository customers;
+    private final ConsentService consents;
 
     public PublicBookingService(TenantService tenants, CatalogService catalog, ProfessionalRepository professionals,
                                 ServiceOfferRepository offers, AvailabilityService availability,
                                 BookingService booking, AppointmentService appointmentService,
                                 AppointmentViews views, JwtService jwt,
-                                com.agenda_api.customer.CustomerRepository customers) {
+                                com.agenda_api.customer.CustomerRepository customers, ConsentService consents) {
+        this.consents = consents;
         this.customers = customers;
         this.tenants = tenants;
         this.catalog = catalog;
@@ -122,8 +128,10 @@ public class PublicBookingService {
         Tenant t = tenants.current();
         Instant start = parseLocal(r.at(), t);
 
+        consents.requireTransactional(authenticatedCustomerId, r.transactionalConsent());
         if (authenticatedCustomerId != null) {
             Appointment a = booking.holdAndConfirm(authenticatedCustomerId, r.itemId(), r.professionalId(), start);
+            consents.recordFromBooking(authenticatedCustomerId, r.transactionalConsent(), r.marketingConsent());
             String token = jwt.issue(new AuthPrincipal(authenticatedCustomerId, TenantContext.require(), Role.CUSTOMER), CUSTOMER_TOKEN_TTL);
             return PublicDtos.HoldResponse.confirmed(a.getId(), a.getProfessionalId(), a.getStartAt(), token);
         }
@@ -132,10 +140,16 @@ public class PublicBookingService {
         return PublicDtos.HoldResponse.pending(h.appointmentId(), h.professionalId(), h.startAt(), h.holdExpiresAt());
     }
 
-    /** O token do cliente sai daqui: ele já provou que o celular é dele. */
+    /**
+     * O token do cliente sai daqui: ele já provou que o celular é dele. Por isso os consentimentos só são
+     * gravados neste passo, e não na reserva (que qualquer um faz digitando o celular de outra pessoa).
+     * A exigência do aceite vem antes de tudo: erro depois do código conferido não desfaz a confirmação.
+     */
     @Transactional(noRollbackFor = ApiException.class)
-    public ConfirmResponse confirm(UUID appointmentId, String code) {
-        Appointment a = booking.confirm(appointmentId, code);
+    public ConfirmResponse confirm(UUID appointmentId, PublicDtos.ConfirmRequest r) {
+        consents.requireTransactional(null, r.transactionalConsent());
+        Appointment a = booking.confirm(appointmentId, r.code());
+        consents.recordFromBooking(a.getCustomerId(), r.transactionalConsent(), r.marketingConsent());
         return new ConfirmResponse(customerToken(a.getCustomerId()), views.customer(List.of(a)).get(0));
     }
 
@@ -149,8 +163,23 @@ public class PublicBookingService {
     public PublicDtos.CustomerSession session(AuthPrincipal principal) {
         if (principal.role() != Role.CUSTOMER) throw ApiException.unauthorized("Não autenticado");
         return customers.findById(principal.subjectId())
+                .filter(c -> c.getAnonymizedAt() == null)
                 .map(c -> new PublicDtos.CustomerSession(c.getId(), c.getName()))
                 .orElseThrow(() -> ApiException.unauthorized("Não autenticado"));
+    }
+
+    @Transactional(readOnly = true)
+    public ConsentStatus consents(UUID customerId) {
+        return consents.status(customerId);
+    }
+
+    /** O próprio cliente autoriza ou cancela o contato de reativação. */
+    @Transactional
+    public ConsentStatus setMarketingConsent(UUID customerId, Boolean granted) {
+        if (granted == null) throw ApiException.badRequest("Informe granted (true ou false)");
+        if (granted) consents.grant(customerId, ConsentType.MARKETING, AppointmentSource.LINK, null);
+        else consents.revoke(customerId, ConsentType.MARKETING, AppointmentSource.LINK, null);
+        return consents.status(customerId);
     }
 
     @Transactional

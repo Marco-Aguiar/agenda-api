@@ -175,6 +175,11 @@ Em servidor novo, suba a stack uma vez antes de restaurar: o Flyway cria o usuá
 | `SPRING_MAIL_PORT` | `587` | Porta SMTP |
 | `SPRING_MAIL_USERNAME` / `SPRING_MAIL_PASSWORD` | — | Credenciais SMTP |
 | `MAIL_FROM` | `noreply@agenda.app` | Endereço remetente dos e-mails |
+| `LEGAL_ENFORCE` | `true` | LGPD: bloqueia o dono sem aceite dos termos vigentes (428) e exige o aceite transacional no link público. Use `false` até o agenda-web ter as telas novas |
+| `LEGAL_TERMS_VERSION` / `LEGAL_PRIVACY_VERSION` | `rascunho-1` | Versão vigente dos termos e da política. Trocar obriga os donos a aceitar de novo |
+| `LEGAL_TERMS_DATE` / `LEGAL_PRIVACY_DATE` | `2026-12-30` | Data de vigência de cada documento |
+| `LEGAL_TERMS_URL` / `LEGAL_PRIVACY_URL` | vazio | Link do texto publicado. Vazio = a API devolve o texto-base de `resources/legal` |
+| `LEGAL_CONSENT_TRANSACTIONAL_VERSION` / `LEGAL_CONSENT_MARKETING_VERSION` | `rascunho-1` | Versão dos textos de consentimento do link público |
 
 ## Configuração do WhatsApp (token permanente)
 
@@ -283,6 +288,13 @@ Autenticação por cookie de sessão HttpOnly (`agenda_session` da equipe, `agen
 | `GET /api/rotation` | dono, gerente | Fila do rodízio: ordem, contadores e quem é o próximo |
 | `GET /api/customers/inactive?days&sort&includeNeverVisited&recontactDays` | dono, gerente, profissional (só quem atendeu) | Clientes sumidos para reativação |
 | `POST /api/customers/{id}/reactivation/contact` · `PUT .../opt-out` · `GET /api/customers/{id}/reactivation` | dono, gerente, profissional (só quem atendeu) | Marca contatado · não quer ser chamado · situação |
+| `GET /api/legal` | aberto | Termos, política e textos de consentimento vigentes (versão, data, texto ou URL) |
+| `GET /api/legal/acceptance` · `POST /api/legal/acceptance` | dono | Situação e registro do aceite dos termos vigentes |
+| `GET /api/customers/{id}/consents` · `PUT /api/customers/{id}/consents/marketing` | dono, gerente, profissional (só quem atendeu; registrar consentimento só dono/gerente) | Consentimentos do cliente |
+| `GET /api/customers/{id}/export` | dono, gerente | Exportação dos dados do cliente em JSON |
+| `POST /api/customers/{id}/anonymize` | dono | Exclusão por anonimização |
+| `GET /api/audit?customerId&page&size` | dono | Trilha de auditoria LGPD |
+| `GET /api/public/{slug}/me/consents` · `PUT .../me/consents/marketing` | cliente | Consentimentos do próprio cliente |
 | `GET /api/notifications` · `POST /{id}/read` | dono, gerente, profissional | Sino do painel |
 | `GET /api/public/{slug}` | aberto | Vitrine (cacheado no Redis) |
 | `GET /api/public/{slug}/availability?itemId&professionalId&at` | aberto | Horário livre? Sugestões |
@@ -309,6 +321,22 @@ O contrato completo de pagamento, comissão, financeiro e ficha do cliente (payl
 O contrato do rodízio e dos clientes sumidos está em
 [docs/contrato-rodizio-reativacao.md](docs/contrato-rodizio-reativacao.md).
 
+O contrato de LGPD (termos, consentimento, exportação, exclusão, auditoria e retenção) está em
+[docs/contrato-lgpd.md](docs/contrato-lgpd.md).
+
+## LGPD
+
+- **Termos e privacidade versionados** em `GET /api/legal` (público). O dono aceita no cadastro; se a versão mudar,
+  as rotas do painel respondem `428` para ele até aceitar de novo. O link público nunca é bloqueado.
+- **Consentimento do cliente** em `customer_consents`: transacional (necessário para agendar) separado do de
+  marketing (opcional). Sem marketing vigente o cliente aparece em sumidos como inelegível e não pode ser contatado.
+  O opt-out de reativação revoga o marketing.
+- **Exportação** (`GET /api/customers/{id}/export`, dono ou gerente) e **exclusão por anonimização**
+  (`POST /api/customers/{id}/anonymize`, só o dono): o cadastro perde nome, telefone e e-mail, os agendamentos
+  futuros são cancelados e pagamentos/comissão ficam preservados sem identificação.
+- **Auditoria** em `audit_events` (aceite, consentimento, exportação, exclusão), imutável pela aplicação.
+- Os textos em `src/main/resources/legal/` são **rascunhos que precisam de revisão jurídica**.
+
 ## Rodízio justo
 
 - Cliente **sem profissional preferido** vai para o próximo da fila entre quem pode atender aquele serviço e horário.
@@ -324,7 +352,8 @@ O contrato do rodízio e dos clientes sumidos está em
 ## Clientes sumidos
 
 `GET /api/customers/inactive` lista quem não tem visita concluída há X dias (padrão 45), sem bloqueados, sem quem tem
-agendamento futuro confirmado e sem quem pediu para não ser chamado. A equipe marca "contatado" (quem/quando) e o cliente
+agendamento futuro confirmado, sem quem pediu para não ser chamado e sem cliente excluído. Quem não tem consentimento
+de marketing vem marcado `eligible: false`. A equipe marca "contatado" (quem/quando) e o cliente
 some da lista por 30 dias. **Nenhuma mensagem é enviada automaticamente.**
 
 ## Veio/pagou, comissão e financeiro

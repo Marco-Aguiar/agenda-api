@@ -93,6 +93,7 @@ public class Payment {
     public UUID getAppointmentId() { return appointmentId; }
     public UUID getProfessionalId() { return professionalId; }
     public UUID getCustomerId() { return customerId; }
+    public Instant getServiceAt() { return serviceAt; }
     public int getPaidCents() { return paidCents; }
     public PaymentMethod getMethod() { return method; }
     public BigDecimal getCommissionPercent() { return commissionPercent; }

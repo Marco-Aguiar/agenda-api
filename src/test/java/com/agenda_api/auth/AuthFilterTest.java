@@ -83,7 +83,10 @@ class AuthFilterTest {
     private AuthFilter newFilter(Optional<UserAccount> user) {
         RevokedSessions nothingRevoked = proxy(RevokedSessions.class,
                 (proxy, method, args) -> defaultValue(method.getReturnType()));
-        return new AuthFilter(jwt, usersReturning(user), nothingRevoked, "http://localhost:5173", "http://localhost:5173");
+        // Aceite de termos desligado aqui: a exigência é coberta em LgpdIntegrationTest.
+        com.agenda_api.legal.LegalService legal = new com.agenda_api.legal.LegalService(null, null, CLOCK, false,
+                "1", "2026-12-30", "https://exemplo.test/termos", "1", "2026-12-30", "https://exemplo.test/privacidade", "1", "1");
+        return new AuthFilter(jwt, usersReturning(user), nothingRevoked, legal, "http://localhost:5173", "http://localhost:5173");
     }
 
     private Result execute(String method, String path) throws Exception {

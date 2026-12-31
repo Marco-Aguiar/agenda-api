@@ -96,6 +96,23 @@ agenda:
   mail:
     # Remetente padrão nos e-mails enviados pelo sistema.
     from: ${MAIL_FROM:noreply@agenda.app}
+  legal:
+    # LGPD. true: o dono só usa o painel depois de aceitar a versão vigente (HTTP 428) e o link público exige o
+    # aceite transacional para agendar. Use false apenas para publicar a API antes do agenda-web com as telas novas.
+    enforce: ${LEGAL_ENFORCE:true}
+    # Mudar version de terms ou privacy obriga todos os donos a aceitar de novo.
+    # Com url preenchida, a API devolve o link em vez do texto-base de resources/legal.
+    terms:
+      version: ${LEGAL_TERMS_VERSION:rascunho-1}
+      effective-date: ${LEGAL_TERMS_DATE:2026-12-30}
+      url: ${LEGAL_TERMS_URL:}
+    privacy:
+      version: ${LEGAL_PRIVACY_VERSION:rascunho-1}
+      effective-date: ${LEGAL_PRIVACY_DATE:2026-12-30}
+      url: ${LEGAL_PRIVACY_URL:}
+    consent:
+      transactional-version: ${LEGAL_CONSENT_TRANSACTIONAL_VERSION:rascunho-1}
+      marketing-version: ${LEGAL_CONSENT_MARKETING_VERSION:rascunho-1}
   google:
     client-id: ${GOOGLE_CLIENT_ID:}
     client-secret: ${GOOGLE_CLIENT_SECRET:}

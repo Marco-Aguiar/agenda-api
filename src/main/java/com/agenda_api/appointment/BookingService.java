@@ -203,6 +203,9 @@ public class BookingService {
                               AppointmentSource source, boolean hold, UUID rescheduledFrom,
                               boolean enforceCustomerLimits) {
         Instant now = clock.instant();
+        if (customer.getAnonymizedAt() != null) {
+            throw ApiException.conflict("Este cadastro foi excluído. Faça um novo agendamento informando seus dados");
+        }
         if (enforceCustomerLimits && customers.isBlocked(customer.getId())) {
             throw ApiException.forbidden("Você está bloqueado neste estabelecimento. Procure o atendimento presencial");
         }

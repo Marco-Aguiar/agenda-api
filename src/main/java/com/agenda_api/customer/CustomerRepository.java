@@ -17,15 +17,18 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
 
     /**
      * Clientes sumidos. Colunas: id, nome, telefone, cadastro, última visita concluída (do estabelecimento),
-     * visitas concluídas, gasto confirmado, serviço mais feito, último contato de reativação, quem contatou.
+     * visitas concluídas, gasto confirmado, serviço mais feito, último contato de reativação, quem contatou,
+     * tem consentimento de marketing vigente (sem ele o cliente vem na lista, mas inelegível).
      * Com professionalId, só entra quem ele já atendeu, e visitas/gasto/serviço contam só os atendimentos dele.
-     * Fora da lista: opt-out, bloqueado, com agendamento futuro confirmado, contatado depois de contactCutoff.
+     * Fora da lista: opt-out, anonimizado, bloqueado, com agendamento futuro confirmado, contatado depois de contactCutoff.
      * professionalId vem como texto porque parâmetro uuid nulo em SQL nativo não tem tipo.
      */
     @Query(value = """
             SELECT c.id, c.name, c.phone, c.created_at, lv.last_visit, v.visits, sp.spent, top.service_id,
-                   lc.contacted_at, lc.contacted_by
+                   lc.contacted_at, lc.contacted_by, mk.id IS NOT NULL AS marketing
             FROM customers c
+            LEFT JOIN customer_consents mk
+                   ON mk.customer_id = c.id AND mk.type = 'MARKETING' AND mk.revoked_at IS NULL
             LEFT JOIN LATERAL (
                 SELECT max(a.start_at) AS last_visit FROM appointments a
                 WHERE a.customer_id = c.id AND a.status = 'COMPLETED') lv ON true
@@ -47,6 +50,8 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
                 WHERE rc.customer_id = c.id ORDER BY rc.contacted_at DESC LIMIT 1) lc ON true
             WHERE c.tenant_id = CAST(:tenantId AS uuid)
               AND c.reactivation_opt_out_at IS NULL
+              AND c.anonymized_at IS NULL
+              AND (NOT :eligibleOnly OR mk.id IS NOT NULL)
               AND NOT EXISTS (SELECT 1 FROM customer_blocks b WHERE b.customer_id = c.id AND b.unblocked_at IS NULL)
               AND NOT EXISTS (SELECT 1 FROM appointments a
                               WHERE a.customer_id = c.id AND a.status = 'CONFIRMED' AND a.start_at > :now)
@@ -63,12 +68,14 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
                                 @Param("now") Instant now, @Param("cutoff") Instant cutoff,
                                 @Param("contactCutoff") Instant contactCutoff,
                                 @Param("includeNeverVisited") boolean includeNeverVisited,
+                                @Param("eligibleOnly") boolean eligibleOnly,
                                 @Param("bySpent") boolean bySpent, @Param("limit") int limit,
                                 @Param("offset") int offset);
 
     @Query("""
             select c from Customer c
-            where lower(c.name) like lower(concat('%', :term, '%')) or c.phone like concat('%', :term, '%')
+            where c.anonymizedAt is null
+              and (lower(c.name) like lower(concat('%', :term, '%')) or c.phone like concat('%', :term, '%'))
             order by c.name
             """)
     List<Customer> search(@Param("term") String term, Pageable pageable);
@@ -77,6 +84,7 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
     @Query("""
             select c from Customer c
             where c.id in (select a.customerId from Appointment a where a.professionalId = :professionalId)
+              and c.anonymizedAt is null
               and (lower(c.name) like lower(concat('%', :term, '%')) or c.phone like concat('%', :term, '%'))
             order by c.name
             """)

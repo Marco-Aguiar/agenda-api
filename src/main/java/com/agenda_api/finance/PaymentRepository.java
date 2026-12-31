@@ -19,6 +19,9 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     List<Payment> findByAppointmentIdOrderByRecordedAtDesc(UUID appointmentId);
 
+    /** Pagamentos confirmados (vigentes) do cliente, para a exportação de dados. */
+    List<Payment> findByCustomerIdAndSupersededAtIsNullOrderByServiceAtDesc(UUID customerId);
+
     /** Linhas: professionalId, recebido, parte do profissional, parte da casa, quantidade. */
     @Query("""
             select p.professionalId, sum(p.paidCents), sum(p.professionalCents), sum(p.houseCents), count(p)

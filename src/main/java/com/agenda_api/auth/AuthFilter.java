@@ -1,6 +1,7 @@
 package com.agenda_api.auth;
 
 import com.agenda_api.common.tenant.TenantContext;
+import com.agenda_api.legal.LegalService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,14 +29,16 @@ class AuthFilter extends OncePerRequestFilter {
     private final JwtService jwt;
     private final UserRepository users;
     private final RevokedSessions revoked;
+    private final LegalService legal;
     private final Set<String> trustedOrigins = new HashSet<>();
 
-    AuthFilter(JwtService jwt, UserRepository users, RevokedSessions revoked,
+    AuthFilter(JwtService jwt, UserRepository users, RevokedSessions revoked, LegalService legal,
                @Value("${agenda.cors.allowed-origins:http://localhost:5173,http://localhost:3000}") String origins,
                @Value("${agenda.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.jwt = jwt;
         this.users = users;
         this.revoked = revoked;
+        this.legal = legal;
         for (String url : (origins + "," + frontendUrl).split(",")) {
             String origin = origin(url.trim());
             if (origin != null) trustedOrigins.add(origin);
@@ -72,6 +75,17 @@ class AuthFilter extends OncePerRequestFilter {
                     response.setCharacterEncoding("UTF-8");
                     response.setContentType("application/json");
                     response.getWriter().write("{\"error\":\"Acesso revogado\"}");
+                    return;
+                }
+                // Versão nova dos termos: o dono só segue no painel depois de aceitar. Link público, sessão
+                // (/api/auth) e o próprio aceite (/api/legal) continuam liberados.
+                if (auth.role() == Role.OWNER && !isOpen(request) && !request.getRequestURI().startsWith("/api/auth/")
+                        && !request.getRequestURI().startsWith("/api/legal/")
+                        && legal.ownerMustAccept(auth.subjectId())) {
+                    response.setStatus(428);
+                    response.setCharacterEncoding("UTF-8");
+                    response.setContentType("application/json");
+                    response.getWriter().write("{\"error\":\"Aceite os termos de uso e a política de privacidade para continuar\"}");
                     return;
                 }
                 CurrentUser.set(auth);
@@ -130,6 +144,7 @@ class AuthFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         return "OPTIONS".equals(request.getMethod())
                 || path.startsWith("/api/public/")
+                || path.equals("/api/legal")
                 || path.equals("/api/auth/signup")
                 || path.equals("/api/auth/login")
                 || ("POST".equals(request.getMethod())

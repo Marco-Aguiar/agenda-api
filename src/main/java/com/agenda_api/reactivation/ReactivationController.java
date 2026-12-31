@@ -35,9 +35,10 @@ public class ReactivationController {
                                            @RequestParam(defaultValue = "false") boolean includeNeverVisited,
                                            @RequestParam(defaultValue = "days") String sort,
                                            @RequestParam(defaultValue = "" + ReactivationService.DEFAULT_RECONTACT_DAYS) int recontactDays,
+                                           @RequestParam(defaultValue = "false") boolean eligibleOnly,
                                            @RequestParam(defaultValue = "0") int page,
                                            @RequestParam(defaultValue = "20") int size) {
-        return service.inactive(days, includeNeverVisited, sort, recontactDays, page, size);
+        return service.inactive(days, includeNeverVisited, sort, recontactDays, eligibleOnly, page, size);
     }
 
     @GetMapping("/{id}/reactivation")

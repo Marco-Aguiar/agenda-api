@@ -117,6 +117,10 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID> 
 
     boolean existsByCustomerIdAndProfessionalId(UUID customerId, UUID professionalId);
 
+    /** Reservas e confirmados que ainda não terminaram: o que é cancelado quando o cliente é excluído. */
+    List<Appointment> findByCustomerIdAndStatusInAndEndAtAfter(UUID customerId, Collection<AppointmentStatus> statuses,
+                                                               Instant now);
+
     /** Concluídos sem pagamento vigente, de qualquer data, do mais antigo para o mais recente. Tenant pelo RLS. */
     @Query("""
             select a from Appointment a

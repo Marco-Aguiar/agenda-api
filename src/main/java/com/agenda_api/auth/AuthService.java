@@ -14,6 +14,7 @@ import com.agenda_api.common.Slugs;
 import com.agenda_api.common.error.ApiException;
 import com.agenda_api.common.tenant.TenantContext;
 import com.agenda_api.common.tenant.TenantLookup;
+import com.agenda_api.legal.LegalService;
 import com.agenda_api.notification.EmailSender;
 import com.agenda_api.notification.MessageTemplates;
 import com.agenda_api.notification.ReminderRule;
@@ -53,13 +54,16 @@ public class AuthService {
     private final JwtService jwt;
     private final EmailSender emailSender;
     private final Clock clock;
+    private final LegalService legal;
 
     @Value("${agenda.frontend-url:http://localhost:5173}")
     private String frontendUrl;
 
     public AuthService(TenantRepository tenants, UserRepository users, ReminderRuleRepository reminderRules,
                        ProfessionalRepository professionals, PasswordResetTokenRepository resetTokens,
-                       TenantLookup lookup, JwtService jwt, EmailSender emailSender, Clock clock) {
+                       TenantLookup lookup, JwtService jwt, EmailSender emailSender, Clock clock,
+                       LegalService legal) {
+        this.legal = legal;
         this.tenants = tenants;
         this.users = users;
         this.reminderRules = reminderRules;
@@ -91,6 +95,7 @@ public class AuthService {
         reminderRules.save(new ReminderRule(tenantId, 24 * 60, com.agenda_api.notification.NotificationChannel.WHATSAPP));
         reminderRules.save(new ReminderRule(tenantId, 2 * 60, com.agenda_api.notification.NotificationChannel.WHATSAPP));
         users.flush();
+        legal.acceptAtSignup(owner.getId(), r.acceptedTermsVersion(), r.acceptedPrivacyVersion());
 
         String token = jwt.issue(new AuthPrincipal(owner.getId(), tenantId, Role.OWNER), STAFF_TOKEN_TTL);
         return new AuthResponse(token, owner.getId(), tenantId, Role.OWNER, ownerName);

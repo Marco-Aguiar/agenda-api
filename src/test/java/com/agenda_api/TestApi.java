@@ -25,7 +25,13 @@ public class TestApi implements AutoCloseable {
     public final ConfigurableApplicationContext app;
     private final String base;
 
+    /** Sem a exigência de aceite (termos do dono e consentimento no link): os testes de cada área não dependem dela. */
     public TestApi() {
+        this(false);
+    }
+
+    /** enforceLegal=true liga agenda.legal.enforce, como em produção. */
+    public TestApi(boolean enforceLegal) {
         pg.start();
         redis.start();
         app = AgendaApiApplication.application().run(
@@ -40,6 +46,7 @@ public class TestApi implements AutoCloseable {
                 "--spring.data.redis.host=" + redis.getHost(),
                 "--spring.data.redis.port=" + redis.getMappedPort(6379),
                 "--agenda.jwt.secret=0123456789abcdef0123456789abcdef",
+                "--agenda.legal.enforce=" + enforceLegal,
                 "--agenda.jobs.initial-delay-ms=3600000");
         base = "http://localhost:" + app.getEnvironment().getProperty("local.server.port");
     }

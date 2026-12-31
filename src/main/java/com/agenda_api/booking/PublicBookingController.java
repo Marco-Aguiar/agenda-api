@@ -24,6 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -90,7 +91,7 @@ public class PublicBookingController {
     public ConfirmResponse confirm(@PathVariable String slug, @PathVariable UUID id,
                                    @Valid @RequestBody ConfirmRequest request, HttpServletResponse response) {
         binder.bind(slug);
-        ConfirmResponse confirmed = service.confirm(id, request.code());
+        ConfirmResponse confirmed = service.confirm(id, request);
         cookies.setCustomer(response, slug, confirmed.token());
         return confirmed;
     }
@@ -131,6 +132,19 @@ public class PublicBookingController {
         String token = SessionCookies.token(request);
         if (token != null) revoked.revoke(token, SessionCookies.CUSTOMER_TTL);
         cookies.clearCustomer(response, slug);
+    }
+
+    /** Consentimentos do cliente identificado (vigentes e histórico). */
+    @GetMapping("/me/consents")
+    public com.agenda_api.legal.ConsentService.ConsentStatus myConsents(@PathVariable String slug) {
+        return service.consents(binder.requireCustomer(slug));
+    }
+
+    /** O cliente autoriza ou cancela o contato de reativação: {"granted": true|false}. */
+    @PutMapping("/me/consents/marketing")
+    public com.agenda_api.legal.ConsentService.ConsentStatus setMarketingConsent(
+            @PathVariable String slug, @RequestBody PublicDtos.MarketingConsentRequest request) {
+        return service.setMarketingConsent(binder.requireCustomer(slug), request == null ? null : request.granted());
     }
 
     @GetMapping("/me/appointments")

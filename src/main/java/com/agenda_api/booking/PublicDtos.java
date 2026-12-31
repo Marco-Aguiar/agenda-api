@@ -28,7 +28,14 @@ public final class PublicDtos {
 
     public record AvailabilityResponse(boolean available, SlotView exact, List<SlotView> suggestions) {}
 
-    public record HoldRequest(UUID itemId, UUID professionalId, @Size(max = 40) String at, @Size(max = 120) String name, @Size(max = 254) String email, @Size(max = 32) String phone) {}
+    /**
+     * transactionalConsent: aceite necessário para agendar e receber as mensagens do agendamento.
+     * marketingConsent: opcional, autoriza o contato de reativação. Só true grava; false ou ausente não revoga.
+     * Os dois são gravados quando o agendamento é confirmado: aqui, se o cliente já está identificado
+     * (confirmed=true na resposta), ou no /confirm, que precisa receber os mesmos campos.
+     */
+    public record HoldRequest(UUID itemId, UUID professionalId, @Size(max = 40) String at, @Size(max = 120) String name, @Size(max = 254) String email, @Size(max = 32) String phone,
+                              Boolean transactionalConsent, Boolean marketingConsent) {}
 
     /**
      * confirmed=true: cliente já verificado, agendamento confirmado na hora — holdExpiresAt é null, customerToken preenchido.
@@ -44,7 +51,9 @@ public final class PublicDtos {
         }
     }
 
-    public record ConfirmRequest(@Size(max = 12) String code) {}
+    public record ConfirmRequest(@Size(max = 12) String code, Boolean transactionalConsent, Boolean marketingConsent) {}
+
+    public record MarketingConsentRequest(Boolean granted) {}
 
     public record ConfirmResponse(String token, PublicAppointmentView appointment) {}
 

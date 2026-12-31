@@ -51,6 +51,7 @@ class ApiIntegrationTest {
                 "--spring.data.redis.host=" + REDIS.getHost(),
                 "--spring.data.redis.port=" + REDIS.getMappedPort(6379),
                 "--agenda.jwt.secret=0123456789abcdef0123456789abcdef",
+                "--agenda.legal.enforce=false", // exigência de aceite coberta em LgpdIntegrationTest
                 "--agenda.jobs.initial-delay-ms=3600000");
         base = "http://localhost:" + app.getEnvironment().getProperty("local.server.port");
 

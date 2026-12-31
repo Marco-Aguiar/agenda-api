@@ -8,9 +8,14 @@ public final class AuthDtos {
 
     private AuthDtos() {}
 
-    /** slug e phone são opcionais. Sem slug, ele é gerado a partir do nome do estabelecimento. */
+    /**
+     * slug e phone são opcionais. Sem slug, ele é gerado a partir do nome do estabelecimento.
+     * acceptedTermsVersion e acceptedPrivacyVersion: versões que o dono leu e aceitou na tela de cadastro
+     * (GET /api/legal). Sem elas o cadastro funciona, mas o painel fica bloqueado até o aceite.
+     */
     public record SignupRequest(@Size(max = 120) String businessName, @Size(max = 120) String slug, @Size(max = 120) String ownerName, @Size(max = 254) String email, @Size(max = 32) String phone,
-                                @Size(max = 256) String password) {}
+                                @Size(max = 256) String password,
+                                @Size(max = 40) String acceptedTermsVersion, @Size(max = 40) String acceptedPrivacyVersion) {}
 
     public record LoginRequest(@Size(max = 254) String email, @Size(max = 256) String password) {}
 

@@ -12,6 +12,9 @@ import com.agenda_api.common.tenant.TenantContext;
 import com.agenda_api.customer.Customer;
 import com.agenda_api.customer.CustomerRepository;
 import com.agenda_api.customer.CustomerService;
+import com.agenda_api.appointment.AppointmentSource;
+import com.agenda_api.legal.ConsentService;
+import com.agenda_api.legal.ConsentType;
 import com.agenda_api.professional.ProfessionalService;
 import com.agenda_api.reactivation.ReactivationDtos.ContactView;
 import com.agenda_api.reactivation.ReactivationDtos.InactiveCustomer;
@@ -52,10 +55,13 @@ public class ReactivationService {
     private final CatalogItemRepository catalogItems;
     private final UserRepository users;
     private final Clock clock;
+    private final ConsentService consents;
 
     public ReactivationService(CustomerRepository customers, CustomerService customerService,
                                ReactivationContactRepository contacts, ProfessionalService professionalService,
-                               CatalogItemRepository catalogItems, UserRepository users, Clock clock) {
+                               CatalogItemRepository catalogItems, UserRepository users, Clock clock,
+                               ConsentService consents) {
+        this.consents = consents;
         this.customers = customers;
         this.customerService = customerService;
         this.contacts = contacts;
@@ -68,7 +74,7 @@ public class ReactivationService {
     /** Dono e gerente veem todos; o profissional, só quem já atendeu (e com os números dele). */
     @Transactional(readOnly = true)
     public List<InactiveCustomer> inactive(int days, boolean includeNeverVisited, String sort, int recontactDays,
-                                           int page, int size) {
+                                           boolean eligibleOnly, int page, int size) {
         UUID own = professionalService.currentProfessionalId(); // também exige usuário da equipe
         if (days < 1 || days > 3650) throw ApiException.badRequest("Informe 'days' entre 1 e 3650");
         if (recontactDays < 0 || recontactDays > 365) {
@@ -81,7 +87,7 @@ public class ReactivationService {
         Instant now = clock.instant();
         List<Object[]> rows = customers.findInactive(TenantContext.require().toString(),
                 own == null ? null : own.toString(), now, now.minus(Duration.ofDays(days)),
-                now.minus(Duration.ofDays(recontactDays)), includeNeverVisited, sort.equals("spent"),
+                now.minus(Duration.ofDays(recontactDays)), includeNeverVisited, eligibleOnly, sort.equals("spent"),
                 limit, Math.max(page, 0) * limit);
 
         Map<UUID, String> services = catalogItems.findAllById(ids(rows, 7)).stream()
@@ -94,7 +100,7 @@ public class ReactivationService {
                     lastVisit == null ? null : Duration.between(lastVisit, now).toDays(), instant(r[3]),
                     ((Number) r[5]).longValue(), ((Number) r[6]).longValue(),
                     service == null ? null : new TopService(service, services.get(service)),
-                    instant(r[8]), staff.get((UUID) r[9]));
+                    instant(r[8]), staff.get((UUID) r[9]), (Boolean) r[10], (Boolean) r[10]);
         }).toList();
     }
 
@@ -105,6 +111,9 @@ public class ReactivationService {
         Customer customer = customerService.requireVisible(customerId);
         if (customer.getReactivationOptOutAt() != null) {
             throw ApiException.conflict("Este cliente pediu para não ser chamado");
+        }
+        if (!consents.hasActive(customerId, ConsentType.MARKETING)) {
+            throw ApiException.conflict("Este cliente não autorizou contato de reativação");
         }
         String clean = note == null || note.isBlank() ? null : note.trim();
         if (clean != null && clean.length() > 500) {
@@ -123,6 +132,8 @@ public class ReactivationService {
         if (optOut == null) throw ApiException.badRequest("Informe optOut (true ou false)");
         if (optOut && customer.getReactivationOptOutAt() == null) {
             customer.setReactivationOptOut(clock.instant(), me.subjectId());
+            // Pedir para não ser chamado é revogar o consentimento de marketing.
+            consents.revoke(customerId, ConsentType.MARKETING, AppointmentSource.PANEL, me.subjectId());
         } else if (!optOut && customer.getReactivationOptOutAt() != null) {
             if (me.role() == Role.PROFESSIONAL) {
                 throw ApiException.forbidden("Só o dono ou o gerente pode liberar um cliente que pediu para não ser chamado");
